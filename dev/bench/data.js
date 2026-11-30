@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795470417841,
+  "lastUpdate": 1796076608314,
   "repoUrl": "https://github.com/iausathub/satchecker",
   "entries": {
     "Benchmark": [
@@ -62359,6 +62359,121 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 13.50344058843675",
             "extra": "mean: 22.687898327999754 sec\nrounds: 5"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "michelle.dadighat@noirlab.edu",
+            "name": "Michelle Dadighat",
+            "username": "mdadighat"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c79bd58ca9d941cc52a87c5e704690a4b138d4bb",
+          "message": "Merge pull request #293 from iausathub/develop\n\nDevelop",
+          "timestamp": "2026-11-30T14:06:46-08:00",
+          "tree_id": "217b448f1feb735f3740ceadca7085a3406440fd",
+          "url": "https://github.com/iausathub/satchecker/commit/c79bd58ca9d941cc52a87c5e704690a4b138d4bb"
+        },
+        "date": 1796076606902,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_icrf2radec",
+            "value": 233336.0449662521,
+            "unit": "iter/sec",
+            "range": "stddev: 8.194020988383841e-7",
+            "extra": "mean: 4.2856644807904924 usec\nrounds: 12655"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_is_illuminated",
+            "value": 181257.93042110407,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000017085254175675161",
+            "extra": "mean: 5.516999988230964 usec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_fov_propagation_strategy",
+            "value": 2598.1641019512736,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000016664031855771014",
+            "extra": "mean: 384.8871590708916 usec\nrounds: 1075"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_get_phase_angle",
+            "value": 271937.06390731747,
+            "unit": "iter/sec",
+            "range": "stddev: 7.71679998053431e-7",
+            "extra": "mean: 3.6773214567795125 usec\nrounds: 40444"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_get_earth_sun_positions",
+            "value": 18299882.190494034,
+            "unit": "iter/sec",
+            "range": "stddev: 7.4105501490172266e-9",
+            "extra": "mean: 54.645160531115025 nsec\nrounds: 181522"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_skyfield_propagation",
+            "value": 922.3301925928891,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00006044835010362557",
+            "extra": "mean: 1.084210414047883 msec\nrounds: 541"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_full_satellite_position_calculation",
+            "value": 8016.577209308043,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000007463747820326126",
+            "extra": "mean: 124.74151672098917 usec\nrounds: 2452"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_jd_to_gst",
+            "value": 4171.557818314301,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000015920663631610944",
+            "extra": "mean: 239.7185999939211 usec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_tle_to_icrf_state",
+            "value": 615.8525919971289,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005992943826908127",
+            "extra": "mean: 1.6237651882849622 msec\nrounds: 478"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_calculate_lst",
+            "value": 1197937.7375430297,
+            "unit": "iter/sec",
+            "range": "stddev: 3.447402311345461e-7",
+            "extra": "mean: 834.7679254608007 nsec\nrounds: 56568"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_icrf2radec_unit_vector",
+            "value": 334868.16851826047,
+            "unit": "iter/sec",
+            "range": "stddev: 6.069617580125765e-7",
+            "extra": "mean: 2.9862497962253154 usec\nrounds: 47811"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_get_satellites_above_horizon_setup",
+            "value": 41098.506169821754,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000031110633198458613",
+            "extra": "mean: 24.331784612022968 usec\nrounds: 8422"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_get_satellite_passes_in_fov_setup",
+            "value": 138078.20261350626,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001465030485531584",
+            "extra": "mean: 7.2422727198955 usec\nrounds: 12445"
           }
         ]
       }
