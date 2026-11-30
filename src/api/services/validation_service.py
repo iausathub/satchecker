@@ -490,6 +490,16 @@ def validate_parameters(
             parameters["convert_omm_to_tle"].lower() == "true"
         )
 
+    if "before_only" in parameters.keys() and parameters["before_only"] is not None:
+        if parameters["before_only"].lower() not in ["true", "false"]:
+            raise ValidationError(
+                400,
+                error_messages.INVALID_PARAMETER
+                + " before_only must be 'true' or 'false'",
+            )
+
+        parameters["before_only"] = parameters["before_only"].lower() == "true"
+
     if "skip_cache" in parameters.keys() and parameters["skip_cache"] is not None:
         if parameters["skip_cache"].lower() not in ["true", "false"]:
             raise ValidationError(

@@ -296,10 +296,11 @@ def refresh_tle_cache(session=None):
         # Current time as the epoch date
         epoch_date = datetime.now(timezone.utc)
 
-        # Perform full TLE retrieval
+        # Perform full TLE retrieval. The cache is a snapshot of what is current
+        # now, so use the newest-before selection rule (before_only=True).
         logger.info("Retrieving TLEs from database...")
         tles, count, _ = tle_repo._get_all_orbital_data_at_epoch(
-            epoch_date, 1, 100000, "json"
+            epoch_date, 1, 100000, "json", before_only=True
         )
         logger.info(f"Retrieved {count} TLEs from database")
 
@@ -373,11 +374,13 @@ def refresh_orbital_elements_cache(session=None):
         # Current time as the epoch date
         epoch_date = datetime.now(timezone.utc)
 
-        # Perform full orbital elements retrieval
+        # Perform full orbital elements retrieval. The cache is a snapshot of
+        # what is current now, so use the newest-before selection rule
+        # (before_only=True).
         logger.info("Retrieving TLEs from database...")
         orbital_elements, count, _ = (
             orbital_elements_repo._get_all_orbital_data_at_epoch(
-                epoch_date, 1, 100000, "json"
+                epoch_date, 1, 100000, "json", before_only=True
             )
         )
         logger.info(f"Retrieved {count} TLEs from database")
