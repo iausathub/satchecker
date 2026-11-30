@@ -95,7 +95,14 @@ class MockTLERepository(AbstractTLERepository):
         return matching_tles[0]  # Just return the first one for simplicity in testing
 
     def _get_all_orbital_data_at_epoch(
-        self, epoch_date, page, per_page, format, constellation, data_source
+        self,
+        epoch_date,
+        page,
+        per_page,
+        format,
+        constellation,
+        data_source,
+        before_only=False,
     ):
         return self.mock_tles, len(self.mock_tles), "database"
 

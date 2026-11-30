@@ -543,7 +543,13 @@ def get_tles_at_epoch():
     tags:
       - Tools
     summary: Get TLEs at a specific epoch
-    description: Fetches all TLEs at a specific epoch date with pagination support
+    description: >
+      Fetches all TLEs at a specific epoch date with pagination support. For each
+      object, the record nearest the epoch within a 14-day window on either side
+      is returned by default. Set before_only=true to instead return the most
+      recent record at or before the epoch (a snapshot of what was current then),
+      within the preceding 14 days. Objects with no record in the window are
+      omitted from the results.
     parameters:
       - name: epoch
         in: query
@@ -570,6 +576,15 @@ def get_tles_at_epoch():
         description: Output format for TLE data; zip contains a CSV file
         enum: ["json", "txt", "zip"]
         example: "json"
+      - name: before_only
+        in: query
+        type: boolean
+        required: false
+        description: >
+          When true, select the newest record at or before the epoch for each
+          object (within 14 days before). When false (default), select the record
+          nearest the epoch in either direction (within 14 days before or after).
+        example: false
     responses:
       200:
         description: TLEs matching the specified epoch
@@ -631,7 +646,7 @@ def get_tles_at_epoch():
     tle_repo = SqlAlchemyTLERepository(session)
     orbital_elements_repo = SqlAlchemyOrbitalElementsRepository(session)
 
-    parameter_list = ["epoch", "page", "per_page", "format"]
+    parameter_list = ["epoch", "page", "per_page", "format", "before_only"]
     parameters = validate_parameters(request, parameter_list, [])
 
     epoch_date = parameters.get("epoch")
@@ -645,6 +660,7 @@ def get_tles_at_epoch():
 
     page = int(parameters.get("page", 1) or 1)
     per_page = int(parameters.get("per_page") or 100)
+    before_only = parameters.get("before_only") or False
 
     result = get_all_orbital_data_at_epoch_formatted(
         tle_repo,
@@ -656,6 +672,7 @@ def get_tles_at_epoch():
         per_page=per_page,
         api_source=api_source,
         api_version=api_version,
+        before_only=before_only,
     )
 
     if format == "txt" and isinstance(result, io.BytesIO):
@@ -1599,7 +1616,13 @@ def get_omms_at_epoch():
     tags:
       - Tools
     summary: Get OMMs at a specific epoch
-    description: Fetches all OMMs at a specific epoch date with pagination support
+    description: >
+      Fetches all OMMs at a specific epoch date with pagination support. For each
+      object, the record nearest the epoch within a 14-day window on either side
+      is returned by default. Set before_only=true to instead return the most
+      recent record at or before the epoch (a snapshot of what was current then),
+      within the preceding 14 days. Objects with no record in the window are
+      omitted from the results.
     parameters:
       - name: epoch
         in: query
@@ -1626,6 +1649,15 @@ def get_omms_at_epoch():
         description: Output format for OMM data; zip contains a CSV file
         enum: ["json", "zip"]
         example: "json"
+      - name: before_only
+        in: query
+        type: boolean
+        required: false
+        description: >
+          When true, select the newest record at or before the epoch for each
+          object (within 14 days before). When false (default), select the record
+          nearest the epoch in either direction (within 14 days before or after).
+        example: false
     responses:
       200:
         description: OMMs matching the specified epoch
@@ -1726,7 +1758,7 @@ def get_omms_at_epoch():
     session = db.session
     orbital_elements_repo = SqlAlchemyOrbitalElementsRepository(session)
 
-    parameter_list = ["epoch", "page", "per_page", "format"]
+    parameter_list = ["epoch", "page", "per_page", "format", "before_only"]
     parameters = validate_parameters(request, parameter_list, [])
 
     epoch_date = parameters.get("epoch")
@@ -1740,6 +1772,7 @@ def get_omms_at_epoch():
 
     page = int(parameters.get("page", 1) or 1)
     per_page = int(parameters.get("per_page") or 100)
+    before_only = parameters.get("before_only") or False
 
     result = get_all_orbital_data_at_epoch_formatted(
         None,  # tle_repo
@@ -1751,6 +1784,7 @@ def get_omms_at_epoch():
         per_page=per_page,
         api_source=api_source,
         api_version=api_version,
+        before_only=before_only,
     )
 
     if format == "zip" and isinstance(result, io.BytesIO):
