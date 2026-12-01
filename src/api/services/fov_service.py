@@ -70,6 +70,7 @@ def get_satellite_passes_in_fov_async(
     api_source: str,
     api_version: str,
     convert_omm_to_tle: bool = False,
+    before_only: bool = False,
 ) -> dict[str, Any]:
 
     start_time = python_time.time()
@@ -125,7 +126,12 @@ def get_satellite_passes_in_fov_async(
 
         # Get all current TLEs
         orbital_data, count, orbital_data_time = _get_tle_data(
-            tle_repo, time_param, constellation, data_source, use_generated_tles
+            tle_repo,
+            time_param,
+            constellation,
+            data_source,
+            use_generated_tles,
+            before_only,
         )
     else:
         orbital_data, count, orbital_data_time = _get_orbital_elements_data(
@@ -134,6 +140,7 @@ def get_satellite_passes_in_fov_async(
             constellation,
             data_source,
             use_generated_tles,
+            before_only,
         )
 
     jd_times = _create_jd_list(mid_obs_time_jd, start_time_jd, duration)
@@ -268,6 +275,7 @@ def get_satellite_passes_in_fov(
     api_source: str,
     api_version: str,
     convert_omm_to_tle: bool = False,
+    before_only: bool = False,
 ) -> dict[str, Any]:
     """
     Get all satellite passes in the field of view.
@@ -294,6 +302,9 @@ def get_satellite_passes_in_fov(
         api_version: Version of the API
         convert_omm_to_tle: For epochs served from orbital elements (OMM),
             return the equivalent TLE lines in the orbital_data payload
+        before_only: When True, select the newest orbital data at or before the
+            epoch for each satellite. When False (default), select the orbital
+            data nearest the epoch in either direction.
 
     Returns:
         dict: Formatted results either grouped by satellite or chronologically
@@ -350,7 +361,12 @@ def get_satellite_passes_in_fov(
     # if time_param is before 2026-07-08 use TLEs, otherwise use orbital elements
     if time_param < ORBITAL_ELEMENTS_CUTOFF:
         orbital_data, count, orbital_data_time = _get_tle_data(
-            tle_repo, time_param, constellation, data_source, use_generated_tles
+            tle_repo,
+            time_param,
+            constellation,
+            data_source,
+            use_generated_tles,
+            before_only,
         )
     else:
         orbital_data, count, orbital_data_time = _get_orbital_elements_data(
@@ -359,6 +375,7 @@ def get_satellite_passes_in_fov(
             constellation,
             data_source,
             use_generated_tles,
+            before_only,
         )
 
     prop_start = python_time.time()
@@ -696,6 +713,7 @@ def get_satellites_above_horizon(
     constellation: str | None = None,
     api_source: str = "",
     api_version: str = "",
+    before_only: bool = False,
 ) -> dict[str, Any]:
     """
     Get all satellites above the horizon at a specific time.
@@ -712,6 +730,9 @@ def get_satellites_above_horizon(
         constellation: Constellation of the satellites to include in the response
         api_source: Source of the API call
         api_version: Version of the API
+        before_only: When True, select the newest orbital data at or before the
+            epoch for each satellite. When False (default), select the orbital
+            data nearest the epoch in either direction.
 
     Returns:
         dict: Formatted results containing satellite positions and metadata
@@ -729,11 +750,21 @@ def get_satellites_above_horizon(
     orbital_data: list[TLE] | list[OrbitalElements]
     if time_jd < ORBITAL_ELEMENTS_CUTOFF:
         orbital_data, count, _ = tle_repo.get_all_orbital_data_at_epoch(
-            astropy_time_to_datetime_utc(time_jd), 1, 10000, "zip", constellation
+            astropy_time_to_datetime_utc(time_jd),
+            1,
+            10000,
+            "zip",
+            constellation,
+            before_only=before_only,
         )
     else:
         orbital_data, count, _ = orbital_elements_repo.get_all_orbital_data_at_epoch(
-            astropy_time_to_datetime_utc(time_jd), 1, 10000, "zip", constellation
+            astropy_time_to_datetime_utc(time_jd),
+            1,
+            10000,
+            "zip",
+            constellation,
+            before_only=before_only,
         )
     data_retrieval_time = python_time.time() - data_start
 
@@ -837,6 +868,7 @@ def _get_tle_data(
     constellation: str,
     data_source: str,
     use_generated_tles: bool,
+    before_only: bool = False,
 ) -> tuple[list[TLE], int, float]:
     tle_start = python_time.time()
 
@@ -851,6 +883,7 @@ def _get_tle_data(
             constellation,
             data_source,
             use_generated_tles,
+            before_only,
         )
         logger.debug(f"Successfully retrieved {count} TLEs")
     except Exception as e:
@@ -869,6 +902,7 @@ def _get_orbital_elements_data(
     constellation: str,
     data_source: str,
     use_generated_tles: bool,
+    before_only: bool = False,
 ) -> tuple[list[OrbitalElements], int, float]:
     orbital_elements_start = python_time.time()
 
@@ -886,6 +920,7 @@ def _get_orbital_elements_data(
                 constellation,
                 data_source,
                 use_generated_tles,
+                before_only,
             )
         )
         logger.debug(f"Successfully retrieved {count} orbital elements")

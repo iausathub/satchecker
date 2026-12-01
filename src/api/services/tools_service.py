@@ -716,6 +716,7 @@ def get_all_orbital_data_at_epoch_formatted(
     per_page: int = 100,
     api_source: str = "",
     api_version: str = "",
+    before_only: bool = False,
 ) -> list[dict[str, Any]] | io.BytesIO:
     """
     Fetches all orbital data (TLEs or OMMs) at a specific epoch date with support for
@@ -732,6 +733,9 @@ def get_all_orbital_data_at_epoch_formatted(
         per_page (int): The number of results per page (used for JSON format).
         api_source (str): The source of the API request.
         api_version (str): The version of the API request.
+        before_only (bool): When True, select the newest record at or before the
+            epoch for each object (snapshot of what was current then). When False
+            (default), select the record nearest the epoch in either direction.
 
     Returns:
         list[dict[str, Any]] | io.BytesIO: Either a list containing orbital data
@@ -766,7 +770,11 @@ def get_all_orbital_data_at_epoch_formatted(
 
     try:
         orbital_data_set, total_count, _ = repo.get_all_orbital_data_at_epoch(
-            epoch_date, actual_page, actual_per_page, format
+            epoch_date,
+            actual_page,
+            actual_per_page,
+            format,
+            before_only=before_only,
         )
         logger.info(
             f"Retrieved {len(orbital_data_set)} {format_name}s out of "

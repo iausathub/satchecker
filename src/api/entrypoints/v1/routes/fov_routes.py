@@ -157,6 +157,12 @@ def get_satellite_passes():
         required: false
         description: For epochs served from OMM orbital elements, return the equivalent TLE lines in the orbital_data payload. Default is false.
         example: true
+      - name: before_only
+        in: query
+        type: boolean
+        required: false
+        description: When true, select the newest orbital data at or before the epoch for each satellite (within 14 days before). When false (default), select the orbital data nearest the epoch in either direction (within 14 days before or after).
+        example: false
     responses:
       200:
         description: Successful response. Returns either immediate satellite pass data (synchronous) or task information (asynchronous) based on the async parameter.
@@ -309,6 +315,7 @@ def get_satellite_passes():
         "tle_only",
         "use_generated_tles",
         "convert_omm_to_tle",
+        "before_only",
     ]
 
     if "site" not in request.args:
@@ -336,6 +343,9 @@ def get_satellite_passes():
 
     if validated_parameters["convert_omm_to_tle"] is None:
         validated_parameters["convert_omm_to_tle"] = False
+
+    if validated_parameters["before_only"] is None:
+        validated_parameters["before_only"] = False
 
     session = db.session
     tle_repo = SqlAlchemyTLERepository(session)
@@ -393,6 +403,7 @@ def get_satellite_passes():
                 api_source,
                 api_version,
                 convert_omm_to_tle=validated_parameters["convert_omm_to_tle"],
+                before_only=validated_parameters["before_only"],
             )
             return jsonify(task_response)
         else:
@@ -418,6 +429,7 @@ def get_satellite_passes():
                 api_source,
                 api_version,
                 convert_omm_to_tle=validated_parameters["convert_omm_to_tle"],
+                before_only=validated_parameters["before_only"],
             )
             if not satellite_passes:
                 return {
@@ -570,6 +582,12 @@ def get_all_satellites_above_horizon():
         required: false
         description: Constellation of the satellites to include in the response
         example: "starlink"
+      - name: before_only
+        in: query
+        type: boolean
+        required: false
+        description: When true, select the newest orbital data at or before the epoch for each satellite (within 14 days before). When false (default), select the orbital data nearest the epoch in either direction (within 14 days before or after).
+        example: false
     responses:
       200:
         description: Successful response with satellites above horizon
@@ -767,6 +785,7 @@ def _handle_satellites_above_horizon(with_duration=False):
         "min_range",
         "max_range",
         "constellation",
+        "before_only",
     ]
 
     # Add duration parameter if needed
@@ -784,6 +803,9 @@ def _handle_satellites_above_horizon(with_duration=False):
         required_parameters.append("duration")
 
     validated_parameters = validate_parameters(request, parameters, required_parameters)
+
+    if validated_parameters["before_only"] is None:
+        validated_parameters["before_only"] = False
 
     session = db.session
     tle_repo = SqlAlchemyTLERepository(session)
@@ -821,6 +843,7 @@ def _handle_satellites_above_horizon(with_duration=False):
                 validated_parameters["constellation"],
                 api_source,
                 api_version,
+                before_only=validated_parameters["before_only"],
             )
 
         if not satellite_passes:
