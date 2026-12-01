@@ -94,16 +94,40 @@ Retrieve raw TLE data for a satellite over a given time period
 Get full TLE set at epoch
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-This endpoint fetches all TLEs at a specific epoch date. It supports pagination to handle large result sets.
-If the epoch date is not provided, it defaults to returning the most recent TLE for every active satellite/object
-in the database (no decay date and current NORAD ID).
+This endpoint fetches active TLEs at a specific epoch date with pagination support to
+handle large result sets. If the epoch date is not provided, it defaults to returning
+the most recent TLE for every active satellite or object in the database.
 
-For each object, the TLE whose epoch is nearest the requested epoch within a 14-day
-window on either side is returned by default. Set ``before_only=true`` to instead
-return the most recent TLE at or before the requested epoch (a snapshot of what was
-current at that time), within the preceding 14 days. Objects with no TLE in the
-window are omitted from the results. To fetch the single closest record for one
-object regardless of this window, use ``get-nearest-tle`` instead.
+Record Selection Rule (Nearest vs Newest-Before)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Selection is evaluated against each record's TLE **orbital epoch** (with no
+publication or collection-time cutoff):
+
+* **Default (``before_only=false``)**: For each active object, returns the TLE whose
+  orbital epoch is nearest the requested epoch within a 14-day window on either side
+  (``[requested_epoch - 14 days, requested_epoch + 14 days]``).
+* **Snapshot mode (``before_only=true``)**: For each active object, returns the most
+  recent TLE whose orbital epoch is at or before the requested epoch
+  (``epoch <= requested_epoch``) within the preceding 14-day lookback window
+  (``[requested_epoch - 14 days, requested_epoch]``). An element set whose orbital
+  epoch is after the requested epoch is excluded even if closer in time.
+
+Objects with no TLE in the active 14-day window are omitted from the results. To fetch
+the single closest record for one object regardless of this window, use
+:http:get:`/tools/get-nearest-tle/`.
+
+Important Considerations:
+
+* **14-day window cutoff**: Objects with no TLE record in the applicable 14-day window
+  are omitted from the response rather than returned with older element sets.
+* **Active objects only**: The query only includes objects whose launch date is on or
+  before the requested epoch and whose decay date is either null or after the requested epoch.
+  Objects named "TBA - TO BE ASSIGNED" are excluded.
+* **Cache behavior**: For epochs at or within 3 hours of the present, the response may be
+  served from a cache with a 3-hour TTL.
+* **Data sources**: Records from all standard data sources are included by default, or
+  optionally filtered by data source.
 
 .. note::
     For an example on how to use this endpoint to get all TLEs for the current date using Python and a Pandas DataFrame,
@@ -117,7 +141,7 @@ object regardless of this window, use ``get-nearest-tle`` instead.
 
     **Parameters**
 
-    :query epoch: (*optional*) -- The epoch date for the TLE data, in Julian Date format. Defaults to the current date if not provided.
+    :query epoch: (*optional*) -- The target epoch date in Julian Date format. Evaluated against TLE orbital epoch within a 14-day window (nearest overall by default, or newest at or before when ``before_only=true``). Defaults to the current date if not provided.
     :query page: (*optional*) -- The page number for pagination. Defaults to 1.
     :query per_page: (*optional*) -- The number of results per page for pagination. Defaults to 100.
     :query format: (*optional*) -- The format of the response. Valid values are "json" (default), "txt", or "zip". The "zip" option will return a zip file containing a CSV file with the TLE data.
