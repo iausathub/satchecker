@@ -101,50 +101,77 @@ def extract_launch_number(launch_id: str | None) -> str:
     return re.sub(r"[a-zA-Z]", "", launch_id)
 
 
-def fetch_wikipedia_page(url: str) -> BeautifulSoup:
+# Wikimedia requires automated clients to use the API with a descriptive
+# User-Agent identifying the tool and a contact URL.
+WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
+WIKIPEDIA_USER_AGENT = (
+    "SatChecker/1.0 (https://github.com/iausathub/satchecker) python-requests"
+)
+
+
+def fetch_wikipedia_page(page_title: str) -> BeautifulSoup:
     """
-    Fetch and parse a Wikipedia page.
+    Fetch a Wikipedia page's rendered HTML via the Wikimedia Action API.
+
+    Using the API with a descriptive User-Agent is the access pattern the
+    Wikimedia Foundation supports for automated clients; requesting the public
+    HTML page directly returns HTTP 429 for traffic it flags as automated. The
+    parsed HTML still contains the "wikitable" tables the caller parses.
 
     Args:
-        url: The URL of the Wikipedia page
+        page_title: The Wikipedia page title (e.g.
+            "List_of_Starlink_and_Starshield_launches")
 
     Returns:
-        BeautifulSoup object with the parsed HTML
+        BeautifulSoup object with the parsed page HTML
 
     Raises:
         requests.exceptions.RequestException: If the request fails
     """
-    logging.info(f"Fetching data from {url}")
+    logging.info(f"Fetching Wikipedia page '{page_title}' via the Action API")
 
-    # Add headers to mimic a real browser request
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/120.0.0.0 Safari/537.36"
-        ),
-        "Accept": (
-            "text/html,application/xhtml+xml,application/xml;q=0.9,"
-            "image/webp,*/*;q=0.8"
-        ),
-        "Accept-Language": "en-US,en;q=0.5",
-        "Accept-Encoding": "gzip, deflate",
-        "Connection": "keep-alive",
-        "Upgrade-Insecure-Requests": "1",
+    params = {
+        "action": "parse",
+        "page": page_title,
+        "prop": "text",
+        "format": "json",
+        "formatversion": "2",
+        "redirects": "1",
     }
+    headers = {"User-Agent": WIKIPEDIA_USER_AGENT}
 
     for attempt in range(3):
         try:
-            response = requests.get(url, headers=headers, timeout=30)
+            response = requests.get(
+                WIKIPEDIA_API_URL, params=params, headers=headers, timeout=30
+            )
             response.raise_for_status()
-            return BeautifulSoup(response.text, "html.parser")
+            payload = response.json()
+            if "error" in payload:
+                info = payload["error"].get("info", payload["error"])
+                raise requests.exceptions.RequestException(
+                    f"Wikipedia API error: {info}"
+                )
+            try:
+                html = payload["parse"]["text"]
+            except (KeyError, TypeError) as e:
+                # Treat an unexpected response shape as a retryable request
+                # failure so the caller's RequestException handling still
+                # degrades gracefully instead of crashing on a raw KeyError.
+                raise requests.exceptions.RequestException(
+                    f"Unexpected Wikipedia API response shape: {e}"
+                ) from e
+            return BeautifulSoup(html, "html.parser")
         except requests.exceptions.RequestException as e:
             if attempt == 2:
-                logging.error(f"Failed to fetch {url} after 3 attempts: {e}")
+                logging.error(
+                    f"Failed to fetch Wikipedia page '{page_title}' "
+                    f"after 3 attempts: {e}"
+                )
                 raise
             else:
                 logging.warning(
-                    f"Attempt {attempt + 1} failed for {url}, retrying: {e}"
+                    f"Attempt {attempt + 1} failed for '{page_title}', retrying: {e}"
                 )
                 time.sleep(1)
 
@@ -205,10 +232,11 @@ def scrape_starlink_data(
     Returns:
         Dictionary with satellite data matched to Starlink generations
     """
-    url = "https://en.wikipedia.org/wiki/List_of_Starlink_and_Starshield_launches"
+    page_title = "List_of_Starlink_and_Starshield_launches"
+    url = f"https://en.wikipedia.org/wiki/{page_title}"
 
     try:
-        soup = fetch_wikipedia_page(url)
+        soup = fetch_wikipedia_page(page_title)
     except requests.exceptions.RequestException as e:
         logging.error(f"Failed to fetch Wikipedia data: {e}")
         logging.info(
