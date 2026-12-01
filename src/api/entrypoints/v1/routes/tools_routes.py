@@ -538,7 +538,7 @@ def get_active_satellites_list():
 @api_main.route("/tools/tles-at-epoch/")
 @limiter.limit("100 per second, 2000 per minute")
 def get_tles_at_epoch():
-    """Get all TLEs at a specific epoch date (newest-before rule).
+    """Get all TLEs at a specific epoch date.
     ---
     tags:
       - Tools
