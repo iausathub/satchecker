@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -10,24 +11,81 @@ import psycopg2
 import requests
 from bs4 import BeautifulSoup
 
+# Wikimedia requires automated clients to use the API with a descriptive
+# User-Agent identifying the tool and a contact URL. Scraping the public HTML
+# page (even with a browser-like User-Agent) is flagged as automated traffic
+# and returns HTTP 429. See https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits
+WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
+WIKIPEDIA_USER_AGENT = (
+    "SatChecker/1.0 (https://github.com/iausathub/satchecker) python-requests"
+)
 
-def fetch_wikipedia_page(url: str) -> BeautifulSoup:
+
+def fetch_wikipedia_page(page_title: str) -> BeautifulSoup:
     """
-    Fetch and parse a Wikipedia page.
+    Fetch a Wikipedia page's rendered HTML via the Wikimedia Action API.
+
+    Using the API with a descriptive User-Agent is the access pattern the
+    Wikimedia Foundation supports for automated clients; requesting the public
+    HTML page directly returns HTTP 429 for traffic it flags as automated. The
+    parsed HTML still contains the "wikitable" tables the caller parses.
 
     Args:
-        url: The URL of the Wikipedia page
+        page_title: The Wikipedia page title (e.g.
+            "List_of_Starlink_and_Starshield_launches")
 
     Returns:
-        BeautifulSoup object with the parsed HTML
+        BeautifulSoup object with the parsed page HTML
 
     Raises:
         requests.exceptions.RequestException: If the request fails
     """
-    logging.info(f"Fetching data from {url}")
-    response = requests.get(url, timeout=10)
-    response.raise_for_status()
-    return BeautifulSoup(response.text, "html.parser")
+    logging.info(f"Fetching Wikipedia page '{page_title}' via the Action API")
+
+    params = {
+        "action": "parse",
+        "page": page_title,
+        "prop": "text",
+        "format": "json",
+        "formatversion": "2",
+        "redirects": "1",
+    }
+    headers = {"User-Agent": WIKIPEDIA_USER_AGENT}
+
+    for attempt in range(3):
+        try:
+            response = requests.get(
+                WIKIPEDIA_API_URL, params=params, headers=headers, timeout=30
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if "error" in payload:
+                info = payload["error"].get("info", payload["error"])
+                raise requests.exceptions.RequestException(
+                    f"Wikipedia API error: {info}"
+                )
+            try:
+                html = payload["parse"]["text"]
+            except (KeyError, TypeError) as e:
+                # Treat an unexpected response shape as a retryable request
+                # failure so the caller's RequestException handling still
+                # degrades gracefully instead of crashing on a raw KeyError.
+                raise requests.exceptions.RequestException(
+                    f"Unexpected Wikipedia API response shape: {e}"
+                ) from e
+            return BeautifulSoup(html, "html.parser")
+        except requests.exceptions.RequestException as e:
+            if attempt == 2:
+                logging.error(
+                    f"Failed to fetch Wikipedia page '{page_title}' "
+                    f"after 3 attempts: {e}"
+                )
+                raise
+            else:
+                logging.warning(
+                    f"Attempt {attempt + 1} failed for '{page_title}', retrying: {e}"
+                )
+                time.sleep(1)
 
 
 def clean_column_names(df: pd.DataFrame) -> pd.DataFrame:
@@ -81,8 +139,9 @@ def scrape_starlink_data(sat_number_and_launch: list[tuple[int, int, str, str]])
     Returns:
         Dictionary with satellite data matched to Starlink generations
     """
-    url = "https://en.wikipedia.org/wiki/List_of_Starlink_and_Starshield_launches"
-    soup = fetch_wikipedia_page(url)
+    page_title = "List_of_Starlink_and_Starshield_launches"
+    url = f"https://en.wikipedia.org/wiki/{page_title}"
+    soup = fetch_wikipedia_page(page_title)
 
     # The page has several "wikitable" tables (Falcon 9, Starshield, and
     # Starship launches). Newer generations such as v3 only appear in the
