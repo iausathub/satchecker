@@ -543,19 +543,24 @@ def get_tles_at_epoch():
     tags:
       - Tools
     summary: Get TLEs at a specific epoch
-    description: >
-      Fetches all TLEs at a specific epoch date with pagination support. For each
-      object, the record nearest the epoch within a 14-day window on either side
-      is returned by default. Set before_only=true to instead return the most
-      recent record at or before the epoch (a snapshot of what was current then),
-      within the preceding 14 days. Objects with no record in the window are
-      omitted from the results.
+    description: >-
+      Fetches active TLEs at a specific epoch date with pagination support. By
+      default (before_only=false), returns the TLE whose orbital epoch is nearest
+      the requested epoch within a 14-day window on either side (with no
+      publication or collection-time cutoff). Set before_only=true to instead return
+      the newest TLE whose orbital epoch is at or before the requested epoch within
+      the preceding 14 days. Objects with no record in the window are omitted. For
+      the single closest record for one object regardless of window, use
+      /tools/get-nearest-tle/.
     parameters:
       - name: epoch
         in: query
         type: string
         required: false
-        description: The epoch date in Julian Date format (defaults to current time if not provided)
+        description: >-
+          The target epoch in Julian Date format (defaults to current time).
+          Evaluated against TLE orbital epoch using a 14-day window (nearest
+          overall by default, or newest at or before when before_only=true).
         example: "2459000.5"
       - name: page
         in: query
