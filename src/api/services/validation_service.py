@@ -209,9 +209,14 @@ def validate_parameters(
                 )
 
         try:
+            start_jd = float(parameters["startjd"])
+            stop_jd = float(parameters["stopjd"])
+            if stop_jd - start_jd > MAX_FUTURE_DAYS:
+                raise ValidationError(400, error_messages.DATE_RANGE_TOO_LARGE)
+
             julian_dates = jd_arange(
-                float(parameters["startjd"]),
-                float(parameters["stopjd"]),
+                start_jd,
+                stop_jd,
                 jd_step,
             )
 
@@ -228,15 +233,18 @@ def validate_parameters(
                     500, error_messages.INVALID_JD + " - 'startjd' or 'stopjd'", e
                 ) from e
 
-    # Reject dates before satellites were even launched or > 2 weeks into the future
+    # Reject dates before satellites were launched, >2 weeks ahead, or >2-week spans
     if "julian_dates" in parameters.keys():
         max_future_jd = Time(datetime.now(timezone.utc)).jd + MAX_FUTURE_DAYS
-        for jd_time in parameters["julian_dates"]:
-            if jd_time.jd < SPACE_AGE_JD:
+        jds = [jd_time.jd for jd_time in parameters["julian_dates"]]
+        if jds and (max(jds) - min(jds)) > MAX_FUTURE_DAYS:
+            raise ValidationError(400, error_messages.DATE_RANGE_TOO_LARGE)
+        for jd in jds:
+            if jd < SPACE_AGE_JD:
                 raise ValidationError(
                     400, error_messages.INVALID_JD + " - 'julian_date'"
                 )
-            if jd_time.jd > max_future_jd:
+            if jd > max_future_jd:
                 raise ValidationError(400, error_messages.DATE_TOO_FAR_IN_FUTURE)
 
     if "data_source" in parameters.keys():
