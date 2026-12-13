@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796241320969,
+  "lastUpdate": 1797203129949,
   "repoUrl": "https://github.com/iausathub/satchecker",
   "entries": {
     "Benchmark": [
@@ -62904,6 +62904,324 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 8.335716430491837",
             "extra": "mean: 6.12638988000017 sec\nrounds: 5"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "michelle.dadighat@noirlab.edu",
+            "name": "Michelle Dadighat",
+            "username": "mdadighat"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eacc2b076d5bf0e77ba28890bee1d37196d0bc44",
+          "message": "Merge pull request #310 from iausathub/dependabot/pip/src/api/filelock-4.3.0\n\nBump filelock from 4.2.1 to 4.3.0 in /src/api",
+          "timestamp": "2026-12-13T16:26:38-06:00",
+          "tree_id": "58bf1b93af6bff48a03281361ea096a68ca13794",
+          "url": "https://github.com/iausathub/satchecker/commit/eacc2b076d5bf0e77ba28890bee1d37196d0bc44"
+        },
+        "date": 1797203128467,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_60min_15min]",
+            "value": 3.0679684774411795,
+            "unit": "iter/sec",
+            "range": "stddev: 0.17651752027370973",
+            "extra": "mean: 325.9485902000023 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2025_1day_30min]",
+            "value": 2.7043871616757156,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0785392841540666",
+            "extra": "mean: 369.76954120000016 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_60min_30min]",
+            "value": 7.095056409898658,
+            "unit": "iter/sec",
+            "range": "stddev: 0.08546353524203924",
+            "extra": "mean: 140.9432064000015 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_1day_5min]",
+            "value": 0.6902800081645227,
+            "unit": "iter/sec",
+            "range": "stddev: 0.06637621339324691",
+            "extra": "mean: 1.4486874719999974 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2025_60min_30min]",
+            "value": 6.679620026287827,
+            "unit": "iter/sec",
+            "range": "stddev: 0.11439810450105607",
+            "extra": "mean: 149.7091146000031 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2025_1day_5min]",
+            "value": 0.14569355624428645,
+            "unit": "iter/sec",
+            "range": "stddev: 12.103435070558064",
+            "extra": "mean: 6.863721538399995 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_1day_15min]",
+            "value": 2.471104278035547,
+            "unit": "iter/sec",
+            "range": "stddev: 0.11507601409000623",
+            "extra": "mean: 404.6773779999967 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_1day_5min]",
+            "value": 0.671085238711795,
+            "unit": "iter/sec",
+            "range": "stddev: 0.15705527855414156",
+            "extra": "mean: 1.4901236718000006 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_60min_30min]",
+            "value": 7.066067062827494,
+            "unit": "iter/sec",
+            "range": "stddev: 0.07878419764311735",
+            "extra": "mean: 141.5214419999927 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_1day_30min]",
+            "value": 2.8768362164478862,
+            "unit": "iter/sec",
+            "range": "stddev: 0.12512804662686972",
+            "extra": "mean: 347.60407779999696 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2025_1day_15min]",
+            "value": 2.0644545698206307,
+            "unit": "iter/sec",
+            "range": "stddev: 0.11449708043102524",
+            "extra": "mean: 484.3894433999992 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_1day_15min]",
+            "value": 2.011313545367744,
+            "unit": "iter/sec",
+            "range": "stddev: 0.21354422799335637",
+            "extra": "mean: 497.1875232000002 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_60min_5min]",
+            "value": 7.029442288302031,
+            "unit": "iter/sec",
+            "range": "stddev: 0.024526291943593428",
+            "extra": "mean: 142.25879649999248 msec\nrounds: 6"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_60min_5min]",
+            "value": 7.204718569452864,
+            "unit": "iter/sec",
+            "range": "stddev: 0.018392887440010212",
+            "extra": "mean: 138.7979267142896 msec\nrounds: 7"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_1day_30min]",
+            "value": 3.6517643483016076,
+            "unit": "iter/sec",
+            "range": "stddev: 0.043252230616564885",
+            "extra": "mean: 273.84023299999853 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_60min_15min]",
+            "value": 9.436354558076218,
+            "unit": "iter/sec",
+            "range": "stddev: 0.005724878297796402",
+            "extra": "mean: 105.97312699999577 msec\nrounds: 10"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2025_60min_15min]",
+            "value": 9.789991551748791,
+            "unit": "iter/sec",
+            "range": "stddev: 0.007008175167913662",
+            "extra": "mean: 102.14513411110853 msec\nrounds: 9"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2025_60min_5min]",
+            "value": 7.503944542247771,
+            "unit": "iter/sec",
+            "range": "stddev: 0.028130731701292794",
+            "extra": "mean: 133.263245000003 msec\nrounds: 7"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2010_radius1_duration30]",
+            "value": 0.16554239354077624,
+            "unit": "iter/sec",
+            "range": "stddev: 0.25601863596811525",
+            "extra": "mean: 6.040748708600018 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2020]",
+            "value": 0.07406480329705926,
+            "unit": "iter/sec",
+            "range": "stddev: 10.140823053875021",
+            "extra": "mean: 13.501689810600022 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_get_satellites_above_horizon_setup",
+            "value": 37179.941234417056,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000036732807236715456",
+            "extra": "mean: 26.89622325369119 usec\nrounds: 8936"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_get_satellite_passes_in_fov_setup",
+            "value": 120807.09345273979,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000004072411877961613",
+            "extra": "mean: 8.277659625932511 usec\nrounds: 14866"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2022_radius1_duration30]",
+            "value": 0.07603240695401563,
+            "unit": "iter/sec",
+            "range": "stddev: 12.383756215985093",
+            "extra": "mean: 13.152286505999996 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_radius_20_radius20_duration30]",
+            "value": 0.03994329469405453,
+            "unit": "iter/sec",
+            "range": "stddev: 23.45702717635992",
+            "extra": "mean: 25.035491129599972 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_duration_300_radius1_duration300]",
+            "value": 0.02946672092804127,
+            "unit": "iter/sec",
+            "range": "stddev: 1.2628450399841493",
+            "extra": "mean: 33.93658909119999 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2023]",
+            "value": 0.06230856757621424,
+            "unit": "iter/sec",
+            "range": "stddev: 11.41374799606249",
+            "extra": "mean: 16.049157265199938 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_radius_2_radius2_duration30]",
+            "value": 0.033138857935377,
+            "unit": "iter/sec",
+            "range": "stddev: 23.135666665668197",
+            "extra": "mean: 30.17605500919999 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2019_radius1_duration30]",
+            "value": 0.06386218255555878,
+            "unit": "iter/sec",
+            "range": "stddev: 11.52201114513694",
+            "extra": "mean: 15.658719448400007 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2024]",
+            "value": 0.06384105534086394,
+            "unit": "iter/sec",
+            "range": "stddev: 10.799900117527223",
+            "extra": "mean: 15.663901460599936 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2025]",
+            "value": 0.08319677052819552,
+            "unit": "iter/sec",
+            "range": "stddev: 1.5318505755791598",
+            "extra": "mean: 12.019697323000036 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_calculate_lst",
+            "value": 901427.9186765808,
+            "unit": "iter/sec",
+            "range": "stddev: 2.973503188732016e-7",
+            "extra": "mean: 1.1093510410329164 usec\nrounds: 34207"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_jd_to_gst",
+            "value": 3812.876235661834,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00002132689590203517",
+            "extra": "mean: 262.26919999317033 usec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_get_phase_angle",
+            "value": 162100.82986284705,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000017684819322778672",
+            "extra": "mean: 6.168999880173942 usec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_get_earth_sun_positions",
+            "value": 15048582.192206929,
+            "unit": "iter/sec",
+            "range": "stddev: 8.470971314914263e-9",
+            "extra": "mean: 66.45144288198303 nsec\nrounds: 147059"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_icrf2radec",
+            "value": 197040.8608911703,
+            "unit": "iter/sec",
+            "range": "stddev: 8.675999751727952e-7",
+            "extra": "mean: 5.07508947878745 usec\nrounds: 11846"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_icrf2radec_unit_vector",
+            "value": 273962.3357634046,
+            "unit": "iter/sec",
+            "range": "stddev: 6.096037261627464e-7",
+            "extra": "mean: 3.6501367869180585 usec\nrounds: 76162"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_is_illuminated",
+            "value": 176949.924558044,
+            "unit": "iter/sec",
+            "range": "stddev: 8.870471464590666e-7",
+            "extra": "mean: 5.6513163399059545 usec\nrounds: 22008"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_skyfield_propagation",
+            "value": 792.3811271099124,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007412469920908341",
+            "extra": "mean: 1.2620189524797811 msec\nrounds: 484"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_full_satellite_position_calculation",
+            "value": 7456.233302073222,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000007806833909543606",
+            "extra": "mean: 134.1159751160077 usec\nrounds: 2451"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_tle_to_icrf_state",
+            "value": 605.3076029476438,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0012495469279175794",
+            "extra": "mean: 1.6520526012399936 msec\nrounds: 479"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_fov_propagation_strategy",
+            "value": 2155.0136461318366,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000031039841420337755",
+            "extra": "mean: 464.03418456071495 usec\nrounds: 1322"
+          },
+          {
+            "name": "tests/benchmark/test_tools_benchmark.py::test_benchmark_tools_get_tle_data_response_time",
+            "value": 5.097402014050343,
+            "unit": "iter/sec",
+            "range": "stddev: 0.1508122688965018",
+            "extra": "mean: 196.17836639990855 msec\nrounds: 5"
           }
         ]
       }
