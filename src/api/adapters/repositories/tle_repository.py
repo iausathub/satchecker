@@ -485,10 +485,13 @@ class SqlAlchemyTLERepository(OrbitalDataLookupMixin, AbstractTLERepository):
                 data_source_limit = None
 
             # For each satellite pick the record nearest the requested epoch,
-            # preferring the later record on an exact tie (epoch DESC). When
-            # before_only limits the window to epochs <= target, "nearest" is
-            # equivalent to "newest-before" since every candidate is already at
-            # or before the target.
+            # preferring the later record on an exact tie (epoch DESC), and the
+            # highest id when two records share the exact same epoch. Instead of
+            # sorting every record in the window, each satellite needs at most
+            # two lookups on the (sat_id, epoch) index: the newest record at or
+            # before the target, and the oldest record after it. When
+            # before_only is set, window_end equals the target epoch, so the
+            # "after" lookup finds nothing and the result is "newest-before".
             tles_sql = text("""
                 SELECT
                     lt.id, lt.sat_id, lt.date_collected, lt.tle_line1, lt.tle_line2,
