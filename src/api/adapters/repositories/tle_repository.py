@@ -485,30 +485,62 @@ class SqlAlchemyTLERepository(OrbitalDataLookupMixin, AbstractTLERepository):
                 data_source_limit = None
 
             # For each satellite pick the record nearest the requested epoch,
-            # preferring the later record on an exact tie (epoch DESC). When
-            # before_only limits the window to epochs <= target, "nearest" is
-            # equivalent to "newest-before" since every candidate is already at
-            # or before the target.
+            # preferring the later record on an exact tie (epoch DESC), and the
+            # highest id when two records share the exact same epoch. Instead of
+            # sorting every record in the window, each satellite needs at most
+            # two lookups on the (sat_id, epoch) index: the newest record at or
+            # before the target, and the oldest record after it. When
+            # before_only is set, window_end equals the target epoch, so the
+            # "after" lookup finds nothing and the result is "newest-before".
             tles_sql = text("""
-                WITH latest_tles AS (
-                    SELECT DISTINCT ON (sat_id)
-                        id, sat_id, date_collected, tle_line1, tle_line2,
-                        epoch, is_supplemental, data_source
-                    FROM tle
-                    WHERE epoch BETWEEN :start_date AND :end_date
-                    AND sat_id = ANY(:satellite_ids)
-                    AND (:data_source_limit IS NULL OR data_source = :data_source_limit)
-                    AND (
-                        (:use_generated_tles AND data_source = 'generated')
-                        OR (NOT :use_generated_tles AND data_source != 'generated')
-                    )
-                    ORDER BY sat_id, ABS(
-                        EXTRACT(EPOCH FROM epoch)
-                        - EXTRACT(EPOCH FROM :target_epoch)
-                    ), epoch DESC
-                )
-                SELECT * FROM latest_tles
-                ORDER BY epoch DESC
+                SELECT
+                    lt.id, lt.sat_id, lt.date_collected, lt.tle_line1, lt.tle_line2,
+                    lt.epoch, lt.is_supplemental, lt.data_source
+                FROM unnest(:satellite_ids) AS vs(id)
+                CROSS JOIN LATERAL (
+                    SELECT c.*
+                    FROM (
+                        (   -- newest record at or before the target
+                            SELECT t.id, t.sat_id, t.date_collected, t.tle_line1,
+                                t.tle_line2, t.epoch, t.is_supplemental, t.data_source
+                            FROM tle t
+                            WHERE t.sat_id = vs.id
+                            AND t.epoch <= :target_epoch
+                            AND t.epoch >= :start_date
+                            AND (:data_source_limit IS NULL
+                                 OR t.data_source = :data_source_limit)
+                            AND (
+                                (:use_generated_tles AND t.data_source = 'generated')
+                                OR (NOT :use_generated_tles
+                                    AND t.data_source != 'generated')
+                            )
+                            ORDER BY t.epoch DESC, t.id DESC
+                            LIMIT 1
+                        )
+                        UNION ALL
+                        (   -- oldest record after the target
+                            SELECT t.id, t.sat_id, t.date_collected, t.tle_line1,
+                                t.tle_line2, t.epoch, t.is_supplemental, t.data_source
+                            FROM tle t
+                            WHERE t.sat_id = vs.id
+                            AND t.epoch > :target_epoch
+                            AND t.epoch <= :end_date
+                            AND (:data_source_limit IS NULL
+                                 OR t.data_source = :data_source_limit)
+                            AND (
+                                (:use_generated_tles AND t.data_source = 'generated')
+                                OR (NOT :use_generated_tles
+                                    AND t.data_source != 'generated')
+                            )
+                            ORDER BY t.epoch ASC, t.id DESC
+                            LIMIT 1
+                        )
+                    ) c
+                    ORDER BY ABS(EXTRACT(EPOCH FROM c.epoch - :target_epoch)),
+                        c.epoch DESC
+                    LIMIT 1
+                ) lt
+                ORDER BY lt.epoch DESC
             """)
 
             # Get valid satellites first
