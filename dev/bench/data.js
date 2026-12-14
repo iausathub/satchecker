@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797206069392,
+  "lastUpdate": 1797273450601,
   "repoUrl": "https://github.com/iausathub/satchecker",
   "entries": {
     "Benchmark": [
@@ -63505,6 +63505,352 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0000010248002046052072",
             "extra": "mean: 4.95344176262088 usec\nrounds: 28212"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "michelle.dadighat@noirlab.edu",
+            "name": "Michelle Dadighat",
+            "username": "mdadighat"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "101c512f0e151a7e631795acf68d326f24bbc341",
+          "message": "Merge pull request #313 from iausathub/develop\n\nRewrites the closest-record queries for TLEs and orbital elements at a given epoch to use per-satellite index lookups instead of sorting every record in the ±2 week window. This removes the large on-disk sorts that could exhaust database memory under concurrent FOV requests and makes these queries much faster. Results are unchanged, except that exact-epoch ties now consistently return the record with the highest id.",
+          "timestamp": "2026-12-14T11:52:14-06:00",
+          "tree_id": "a3b74ce79e38a46b4a66b9927c80814b7d952a64",
+          "url": "https://github.com/iausathub/satchecker/commit/101c512f0e151a7e631795acf68d326f24bbc341"
+        },
+        "date": 1797273448769,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2023_radius1_duration30]",
+            "value": 0.1183225341802288,
+            "unit": "iter/sec",
+            "range": "stddev: 1.6229451111247022",
+            "extra": "mean: 8.451475510800003 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_1980]",
+            "value": 0.6672390526169428,
+            "unit": "iter/sec",
+            "range": "stddev: 0.46966832773109685",
+            "extra": "mean: 1.4987132363999875 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2024]",
+            "value": 0.1356120280925801,
+            "unit": "iter/sec",
+            "range": "stddev: 0.61205992035017",
+            "extra": "mean: 7.37397717639999 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2019_radius1_duration30]",
+            "value": 0.07055425441556964,
+            "unit": "iter/sec",
+            "range": "stddev: 7.190930962314868",
+            "extra": "mean: 14.173489724799982 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2010]",
+            "value": 0.22477211571317562,
+            "unit": "iter/sec",
+            "range": "stddev: 0.4089807790082663",
+            "extra": "mean: 4.448950426199962 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_get_satellite_passes_in_fov_setup",
+            "value": 129978.45816387406,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001191198704910208",
+            "extra": "mean: 7.6935825684223875 usec\nrounds: 12953"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_1980_radius1_duration30]",
+            "value": 0.64254343017901,
+            "unit": "iter/sec",
+            "range": "stddev: 0.4487899562826088",
+            "extra": "mean: 1.5563150334000055 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_get_satellites_above_horizon_setup",
+            "value": 37623.76362277023,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000029796040459148566",
+            "extra": "mean: 26.57894648782003 usec\nrounds: 9381"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2025_radius1_duration30]",
+            "value": 0.03826759104809538,
+            "unit": "iter/sec",
+            "range": "stddev: 22.307303603962904",
+            "extra": "mean: 26.131772934000015 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2000_radius1_duration30]",
+            "value": 0.33059947703739295,
+            "unit": "iter/sec",
+            "range": "stddev: 0.5159439179184397",
+            "extra": "mean: 3.0248081726000238 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2024_radius1_duration30]",
+            "value": 0.061302550404087455,
+            "unit": "iter/sec",
+            "range": "stddev: 8.768855099268608",
+            "extra": "mean: 16.312535015399998 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2019]",
+            "value": 0.1889115417647124,
+            "unit": "iter/sec",
+            "range": "stddev: 0.5902663731288756",
+            "extra": "mean: 5.293482815599964 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_radius_20_radius20_duration30]",
+            "value": 0.0575740986208153,
+            "unit": "iter/sec",
+            "range": "stddev: 22.086131345401338",
+            "extra": "mean: 17.36892151080001 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_radius_1_radius1_duration30]",
+            "value": 0.1623680219578521,
+            "unit": "iter/sec",
+            "range": "stddev: 2.1925096666727306",
+            "extra": "mean: 6.158848201400042 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_radius_45_radius45_duration30]",
+            "value": 0.050060029925914525,
+            "unit": "iter/sec",
+            "range": "stddev: 6.287079461320172",
+            "extra": "mean: 19.976016823800002 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2015_radius1_duration30]",
+            "value": 0.24203502715858646,
+            "unit": "iter/sec",
+            "range": "stddev: 2.341477459626512",
+            "extra": "mean: 4.131633390999968 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2022]",
+            "value": 0.1333557442106671,
+            "unit": "iter/sec",
+            "range": "stddev: 4.808851232753409",
+            "extra": "mean: 7.498739599999999 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2020_radius1_duration30]",
+            "value": 0.19851036734098548,
+            "unit": "iter/sec",
+            "range": "stddev: 1.3412166983983416",
+            "extra": "mean: 5.037520273600012 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_radius_5_radius5_duration30]",
+            "value": 0.07430935601531286,
+            "unit": "iter/sec",
+            "range": "stddev: 8.954423947348353",
+            "extra": "mean: 13.457255635399815 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_1960_radius1_duration30]",
+            "value": 4.868278236306844,
+            "unit": "iter/sec",
+            "range": "stddev: 0.07109786629051361",
+            "extra": "mean: 205.411431200082 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2023]",
+            "value": 0.25970017799253803,
+            "unit": "iter/sec",
+            "range": "stddev: 0.35031078757178125",
+            "extra": "mean: 3.850594203399942 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2000]",
+            "value": 0.3951349130474886,
+            "unit": "iter/sec",
+            "range": "stddev: 0.6164661663500077",
+            "extra": "mean: 2.53078117619998 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_1960]",
+            "value": 3.351821394975386,
+            "unit": "iter/sec",
+            "range": "stddev: 0.11938568771398192",
+            "extra": "mean: 298.34525237504295 msec\nrounds: 8"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_duration_30_radius1_duration30]",
+            "value": 0.18243160559766614,
+            "unit": "iter/sec",
+            "range": "stddev: 1.5978294186529909",
+            "extra": "mean: 5.481506325200007 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_horizon_endpoint_response_time[Horizon_2021]",
+            "value": 0.21914342056634017,
+            "unit": "iter/sec",
+            "range": "stddev: 1.360244613637425",
+            "extra": "mean: 4.56322164459998 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_fov_benchmark.py::test_benchmark_fov_endpoint_response_time[FOV_2010_radius1_duration30]",
+            "value": 0.10850478329665679,
+            "unit": "iter/sec",
+            "range": "stddev: 9.99082642711916",
+            "extra": "mean: 9.2161835599999 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_60min_30min]",
+            "value": 2.0852755442047664,
+            "unit": "iter/sec",
+            "range": "stddev: 0.4743077266006948",
+            "extra": "mean: 479.55293139993955 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2020_1day_30min]",
+            "value": 2.229612858696452,
+            "unit": "iter/sec",
+            "range": "stddev: 0.17158883851018789",
+            "extra": "mean: 448.5083569999915 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_60min_5min]",
+            "value": 2.505845161989545,
+            "unit": "iter/sec",
+            "range": "stddev: 0.06177423652723525",
+            "extra": "mean: 399.0669555999375 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_60min_15min]",
+            "value": 4.949627957996702,
+            "unit": "iter/sec",
+            "range": "stddev: 0.06635605487582856",
+            "extra": "mean: 202.03538700002355 msec\nrounds: 6"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_60min_30min]",
+            "value": 3.1977875055699108,
+            "unit": "iter/sec",
+            "range": "stddev: 0.10433134339091553",
+            "extra": "mean: 312.71621340010824 msec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_ephemeris_benchmark.py::test_benchmark_ephemeris_endpoint_response_time[EPHEMERIS_2024_1day_5min]",
+            "value": 0.83975947416326,
+            "unit": "iter/sec",
+            "range": "stddev: 0.217114517190914",
+            "extra": "mean: 1.1908171694000884 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_tools_benchmark.py::test_benchmark_tools_get_tle_data_response_time",
+            "value": 4.160966133156539,
+            "unit": "iter/sec",
+            "range": "stddev: 0.1329287905478736",
+            "extra": "mean: 240.3288005714655 msec\nrounds: 7"
+          },
+          {
+            "name": "tests/benchmark/test_tools_benchmark.py::test_benchmark_tools_get_active_satellites_response_time",
+            "value": 0.6211381974075793,
+            "unit": "iter/sec",
+            "range": "stddev: 0.24297977277773603",
+            "extra": "mean: 1.6099476802000936 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_tools_benchmark.py::test_benchmark_tools_tles_at_epoch_response_time",
+            "value": 0.6765480611784792,
+            "unit": "iter/sec",
+            "range": "stddev: 0.6974336923575205",
+            "extra": "mean: 1.478091590800068 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_get_earth_sun_positions",
+            "value": 2534211.20779298,
+            "unit": "iter/sec",
+            "range": "stddev: 3.7409846208952516e-7",
+            "extra": "mean: 394.60010157199576 nsec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_calculate_lst",
+            "value": 855127.4823676703,
+            "unit": "iter/sec",
+            "range": "stddev: 4.7115093850684905e-7",
+            "extra": "mean: 1.1694162807529094 usec\nrounds: 35714"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_jd_to_gst",
+            "value": 3836.16506242685,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000020888277827470367",
+            "extra": "mean: 260.6770000056713 usec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_skyfield_propagation",
+            "value": 779.3442242413286,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00019144289059792947",
+            "extra": "mean: 1.2831300584455787 msec\nrounds: 479"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_full_satellite_position_calculation",
+            "value": 7479.624795703613,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010223834594298495",
+            "extra": "mean: 133.69654592492557 usec\nrounds: 1916"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_tle_to_icrf_state",
+            "value": 632.1910203249469,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00006419255861981607",
+            "extra": "mean: 1.581800386038383 msec\nrounds: 430"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_get_phase_angle",
+            "value": 214662.05449233635,
+            "unit": "iter/sec",
+            "range": "stddev: 7.197413313591815e-7",
+            "extra": "mean: 4.658485182045535 usec\nrounds: 28311"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_fov_propagation_strategy",
+            "value": 2143.319425185755,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000035935697660662965",
+            "extra": "mean: 466.5660135625062 usec\nrounds: 1106"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_icrf2radec_unit_vector",
+            "value": 272279.11403790116,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000010339168406189963",
+            "extra": "mean: 3.6727018285390787 usec\nrounds: 24667"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_icrf2radec",
+            "value": 197324.96629084207,
+            "unit": "iter/sec",
+            "range": "stddev: 9.059918829054102e-7",
+            "extra": "mean: 5.067782444346528 usec\nrounds: 19034"
+          },
+          {
+            "name": "tests/benchmark/test_util_benchmark.py::test_benchmark_is_illuminated",
+            "value": 175332.20894400406,
+            "unit": "iter/sec",
+            "range": "stddev: 9.429041571413415e-7",
+            "extra": "mean: 5.703458628752978 usec\nrounds: 17439"
           }
         ]
       }
