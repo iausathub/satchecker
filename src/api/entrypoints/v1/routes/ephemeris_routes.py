@@ -262,7 +262,7 @@ def get_ephemeris_by_name_jdstep():
         type: number
         format: float
         required: false
-        description: UT1 time step in Julian Days for ephemeris generation. Default is .05 (1.2 hours).
+        description: UT1 time step in Julian Days for ephemeris generation. Default is 0.00138889 (2 minutes).
         example: 0.01
       - name: min_altitude
         in: query
@@ -636,7 +636,7 @@ def get_ephemeris_by_catalog_number_jdstep():
         type: number
         format: float
         required: false
-        description: UT1 time step in Julian Days for ephemeris generation. Default is .05 (1.2 hours).
+        description: UT1 time step in Julian Days for ephemeris generation. Default is 0.00138889 (2 minutes).
         example: 0.01
       - name: min_altitude
         in: query
@@ -991,7 +991,7 @@ def get_ephemeris_by_tle_jdstep():
         type: number
         format: float
         required: false
-        description: UT1 time step in Julian Days for ephemeris generation. Default is .05 (1.2 hours).
+        description: UT1 time step in Julian Days for ephemeris generation. Default is 0.00138889 (2 minutes).
         example: 0.01
       - name: min_altitude
         in: query

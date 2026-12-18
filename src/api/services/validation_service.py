@@ -186,14 +186,25 @@ def validate_parameters(
             ) from e
 
     if "startjd" in parameters.keys() and "stopjd" in parameters.keys():
-        try:
+        # stepjd is optional: extract_parameters always includes the key (set to
+        # None when absent), so check the value rather than key membership.
+        stepjd = parameters.get("stepjd")
+        if stepjd is None:
             # default to 2 min
-            jd_step = (
-                0.00138889
-                if "stepjd" not in parameters
-                else float(parameters["stepjd"])
-            )
+            jd_step = 0.00138889
+        else:
+            try:
+                jd_step = float(stepjd)
+            except (TypeError, ValueError) as e:
+                raise ValidationError(
+                    400, error_messages.INVALID_PARAMETER + " - 'stepjd'", e
+                ) from e
+            if not jd_step > 0:
+                raise ValidationError(
+                    400, error_messages.INVALID_PARAMETER + " - 'stepjd'"
+                )
 
+        try:
             julian_dates = jd_arange(
                 float(parameters["startjd"]),
                 float(parameters["stopjd"]),

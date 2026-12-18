@@ -97,6 +97,63 @@ def test_validate_parameters_multiple_jd(app):
         assert parameters["julian_dates"][1].jd == 2459000.5
 
 
+def test_validate_parameters_multiple_jd_default_step(app):
+    # stepjd omitted: extract_parameters sets it to None, so the default
+    # step (2 minutes) must be used instead of failing on float(None)
+    with app.test_request_context(
+        "/?latitude=1&longitude=2&elevation=3&startjd=2459000&stopjd=2459000.01"
+    ):
+        parameter_list = [
+            "latitude",
+            "longitude",
+            "elevation",
+            "startjd",
+            "stopjd",
+            "stepjd",
+        ]
+        required_parameters = [
+            "latitude",
+            "longitude",
+            "elevation",
+            "startjd",
+            "stopjd",
+        ]
+
+        parameters = validate_parameters(request, parameter_list, required_parameters)
+
+        assert parameters["julian_dates"][0].jd == 2459000
+        assert parameters["julian_dates"][1].jd == pytest.approx(
+            2459000.00138889, abs=1e-8
+        )
+
+
+@pytest.mark.parametrize("stepjd", ["abc", "0", "-0.1"])
+def test_validate_parameters_invalid_stepjd(app, stepjd):
+    with app.test_request_context(
+        f"/?latitude=1&longitude=2&elevation=3&startjd=2459000&stopjd=2459001&stepjd={stepjd}"
+    ):
+        parameter_list = [
+            "latitude",
+            "longitude",
+            "elevation",
+            "startjd",
+            "stopjd",
+            "stepjd",
+        ]
+        required_parameters = [
+            "latitude",
+            "longitude",
+            "elevation",
+            "startjd",
+            "stopjd",
+        ]
+
+        with pytest.raises(ValidationError, match="'stepjd'") as exc_info:
+            validate_parameters(request, parameter_list, required_parameters)
+
+        assert exc_info.value.status_code == 400
+
+
 def test_validate_parameters_invalid_location(app):
     with app.test_request_context(
         "/?latitude=-500&longitude=2&elevation=3&min_altitude=30&data_source=spacetrack&julian_date=2459000"
