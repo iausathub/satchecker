@@ -1,0 +1,1 @@
+Fixed the `*-jdstep` ephemeris endpoints returning a 500 error when the optional `stepjd` parameter was omitted; the default step is now applied, and an invalid `stepjd` returns a 400 error that names the parameter.

@@ -17,7 +17,7 @@ Retrieve satellite ephemeris by name with JD time step
    :query site: (*optional*) -- Site name (e.g. 'greenwich') - if provided, latitude, longitude, and elevation can't be used; see `astropy site names <https://www.astropy.org/astropy-data/coordinates/sites.json>`_ for a list of valid site names
    :query startjd: (*required*) -- UT1 Julian Start Date
    :query stopjd: (*required*) -- UT1 Julian End Date
-   :query stepjd: (*optional*) -- UT1 time step in Julian Days for ephemeris generation. Default is .05 (1.2 hours).
+   :query stepjd: (*optional*) -- UT1 time step in Julian Days for ephemeris generation. Default is 0.00138889 (2 minutes).
    :query min_altitude: (*optional*) -- Minimum altitude to return satellite positions (degrees). Default is 0.
    :query max_altitude: (*optional*) -- Maximum altitude to return satellite positions (degrees). Default is 90.
    :query data_source: (*optional*) -- Data source for the TLE data - either 'celestrak' or 'spacetrack'. Leaving it blank returns closest TLE from any source.
@@ -129,7 +129,7 @@ Retrieve satellite ephemeris by catalog number with JD time step
     :query site: (*optional*) -- Site name (e.g. 'greenwich') - if provided, latitude, longitude, and elevation can't be used; see `astropy site names <https://www.astropy.org/astropy-data/coordinates/sites.json>`_ for a list of valid site names
     :query startjd: (*required*) -- UT1 Julian Start Date
     :query stopjd: (*required*) -- UT1 Julian End Date
-    :query stepjd: (*optional*) -- UT1 time step in Julian Days for ephemeris generation. Default is .05 (1.2 hours).
+    :query stepjd: (*optional*) -- UT1 time step in Julian Days for ephemeris generation. Default is 0.00138889 (2 minutes).
     :query min_altitude: (*optional*) -- Minimum altitude to return satellite positions (degrees). Default is 0.
     :query max_altitude: (*optional*) -- Maximum altitude to return satellite positions (degrees). Default is 90.
     :query data_source: (*optional*) -- Data source for the TLE data - either 'celestrak' or 'spacetrack'. Leaving it blank returns closest TLE from any source.
@@ -239,7 +239,7 @@ Calculate satellite ephemeris given a TLE with JD time step
     :query site: (*optional*) -- Site name (e.g. 'greenwich') - if provided, latitude, longitude, and elevation can't be used; see `astropy site names <https://www.astropy.org/astropy-data/coordinates/sites.json>`_ for a list of valid site names
     :query startjd: (*required*) -- UT1 Julian Start Date
     :query stopjd: (*required*) -- UT1 Julian End Date
-    :query stepjd: (*optional*) -- UT1 time step in Julian Days for ephemeris generation. Default is .05 (1.2 hours).
+    :query stepjd: (*optional*) -- UT1 time step in Julian Days for ephemeris generation. Default is 0.00138889 (2 minutes).
     :query min_altitude: (*optional*) -- Minimum altitude to return satellite positions (degrees). Default is 0.
     :query max_altitude: (*optional*) -- Maximum altitude to return satellite positions (degrees). Default is 90.
 
