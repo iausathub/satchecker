@@ -1312,6 +1312,7 @@ def test_calculate_performance_metrics_calc_time():
     assert metrics["total_time"] == 10.543
     assert metrics["data_retrieval_time"] == 2.123
     assert metrics["calculation_time"] == 8.42
+    assert metrics["objects_processed"] == 50
     assert metrics["satellites_processed"] == 50
     assert metrics["points_in_fov"] == 5
 
@@ -1327,3 +1328,34 @@ def test_calculate_performance_metrics_calc_time():
             count=100,
             execution_time=7.5,  # type: ignore[call-arg]
         )
+
+
+def test_calculate_performance_metrics_objects_processed():
+    """Verify performance metrics outputs objects_processed and satellites_processed."""
+    jd_times = np.array([2451545.0, 2451545.1])
+    # Calling with positional satellites_processed
+    metrics = _calculate_performance_metrics(
+        total_time=5.0,
+        retrieval_time=1.0,
+        calc_time=4.0,
+        satellites_processed=42,
+        points_in_fov=3,
+        jd_times=jd_times,
+        count=100,
+    )
+    assert metrics["objects_processed"] == 42
+    assert metrics["satellites_processed"] == 42
+
+    # Calling with keyword objects_processed
+    metrics_obj = _calculate_performance_metrics(
+        total_time=5.0,
+        retrieval_time=1.0,
+        calc_time=4.0,
+        satellites_processed=0,
+        points_in_fov=3,
+        jd_times=jd_times,
+        count=100,
+        objects_processed=77,
+    )
+    assert metrics_obj["objects_processed"] == 77
+    assert metrics_obj["satellites_processed"] == 77
