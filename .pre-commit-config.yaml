@@ -17,9 +17,13 @@ repos:
   hooks:
     - id: ruff
 
-- repo: https://github.com/twisted/towncrier
-  rev: 25.8.0
+- repo: local
   hooks:
     - id: towncrier-check
+      name: towncrier check
+      description: Require a changelog fragment for changes under src/*.py
+      entry: towncrier check --compare-with origin/develop
+      language: python
+      additional_dependencies: [towncrier==25.8.0]
       files: ^src/.*\.py$
-      args: ["--version", "1.6.0"]
+      pass_filenames: false
