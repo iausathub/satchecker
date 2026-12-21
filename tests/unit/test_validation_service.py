@@ -524,6 +524,24 @@ def test_parse_tle_missing_data():
         parse_tle(tle)
 
 
+def test_parse_tle_alpha5_catalog():
+    line1 = "1 A0001U 98067A   21275.48835648  .00002182  00000-0  51170-4 0  9993"
+    line2 = "2 A0001  51.6442  21.4776 0003887  45.3456 314.6567 15.48815347275345"
+    result = parse_tle(f"{line1}\n{line2}")
+    assert result.satellite.sat_number == 100001
+    assert result.tle_line1 == line1
+    assert result.tle_line2 == line2
+
+
+def test_parse_tle_malformed_epoch():
+    # Letters in the epoch field (columns 19-32) should raise a 400, not a 500.
+    line1 = "1 25544U 98067A   XXXXX.XXXXXXXX  .00002182  00000-0  51170-4 0  9993"
+    line2 = "2 25544  51.6442  21.4776 0003887  45.3456 314.6567 15.48815347275345"
+    with pytest.raises(ValidationError, match="Invalid TLE format") as exc_info:
+        parse_tle(f"{line1}\n{line2}")
+    assert exc_info.value.status_code == 400
+
+
 def test_validate_parameters_site(app):
     with app.test_request_context("/?site=greenwich"):
         parameter_list = ["site"]

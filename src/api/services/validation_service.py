@@ -6,6 +6,7 @@ import astropy.units as u
 import numpy as np
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
+from sgp4.alpha5 import from_alpha5
 
 import api.common.error_messages as error_messages
 from api.common.exceptions import ValidationError
@@ -762,19 +763,25 @@ def parse_tle(tle):
     except Exception as e:
         raise ValidationError(500, error_messages.INVALID_TLE, e) from e
 
-    # Parse the epoch from the TLE line 1
-    # TLE epoch is in the format YYDDD.FRACTION at positions 18-32
-    epoch_year = int(tle_line_1[18:20])
-    epoch_year = epoch_year + (
-        1900 if epoch_year >= 57 else 2000
-    )  # Convert 2-digit year
-    epoch_day = float(tle_line_1[20:32])
+    try:
+        # Parse the epoch from the TLE line 1
+        # TLE epoch is in the format YYDDD.FRACTION at positions 18-32
+        epoch_year = int(tle_line_1[18:20])
+        epoch_year = epoch_year + (
+            1900 if epoch_year >= 57 else 2000
+        )  # Convert 2-digit year
+        epoch_day = float(tle_line_1[20:32])
 
-    # Day of year to date
-    epoch_date = datetime(epoch_year, 1, 1, tzinfo=timezone.utc)
-    epoch_date = epoch_date + timedelta(days=epoch_day - 1)
+        # Day of year to date
+        epoch_date = datetime(epoch_year, 1, 1, tzinfo=timezone.utc)
+        epoch_date = epoch_date + timedelta(days=epoch_day - 1)
 
-    catalog = int(tle_line_1[2:7])
+        # Decode the catalog field; from_alpha5 handles both plain numeric and
+        # Alpha-5 catalog numbers (e.g. "A0001" -> 100001).
+        catalog = from_alpha5(tle_line_1[2:7])
+    except Exception as e:
+        raise ValidationError(400, error_messages.INVALID_TLE, e) from e
+
     satellite = Satellite(sat_number=catalog, sat_name=name)
     tle = TLE(
         tle_line1=tle_line_1,
