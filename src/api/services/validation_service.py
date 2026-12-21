@@ -736,8 +736,9 @@ def parse_tle(tle):
         tle = tle.replace("%20", " ")
 
         # split string into three lines based on url encoded space character
+        # drop empty segments so a trailing newline doesn't shift the layout
         pattern = re.compile(r"\\n|\n")
-        tle_data = pattern.split(tle)
+        tle_data = [s for s in pattern.split(tle) if s.strip()]
     except Exception as e:
         raise ValidationError(500, error_messages.INVALID_TLE, e) from e
 

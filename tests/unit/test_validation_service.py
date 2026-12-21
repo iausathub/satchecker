@@ -490,6 +490,22 @@ def test_parse_tle():
     assert result.data_source == "user"
 
 
+def test_parse_tle_trailing_newline():
+    line1 = "1 25544U 98067A   23248.54842295  .00012769  00000+0  22936-3 0  9997"
+    line2 = "2 25544  51.6416 290.4299 0005730  30.7454 132.9751 15.50238117414255"
+
+    # Two-line TLE with a trailing newline
+    result = parse_tle(f"{line1}\n{line2}\n")
+    assert result.tle_line1 == line1
+    assert result.tle_line2 == line2
+
+    # Three-line TLE with a trailing newline
+    result = parse_tle(f"ISS (ZARYA)\n{line1}\n{line2}\n")
+    assert result.satellite.sat_name == "ISS (ZARYA)"
+    assert result.tle_line1 == line1
+    assert result.tle_line2 == line2
+
+
 def test_parse_tle_invalid_format():
     tle = "ISS (ZARYA) \\n \
             1 25544U 98067A   23248.54842295  .00012769  00000+0  22936-3 0  9997\\n\
