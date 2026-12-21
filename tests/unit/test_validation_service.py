@@ -284,9 +284,12 @@ def test_validate_parameters_fov_obs_time(app):
             )
 
 
-def test_validate_parameters_too_many_times(app):
+# 0.000001 -> 1e6 results; 1e-9 -> 1e9 results, which used to be built in full
+# (exhausting memory) before the length check. Both must be rejected up front.
+@pytest.mark.parametrize("stepjd", ["0.000001", "1e-9"])
+def test_validate_parameters_too_many_times(app, stepjd):
     with app.test_request_context(
-        "/?latitude=1&longitude=2&elevation=3&startjd=2459000&stopjd=2459001&stepjd=0.000001"
+        f"/?latitude=1&longitude=2&elevation=3&startjd=2459000&stopjd=2459001&stepjd={stepjd}"
     ):
         parameter_list = [
             "latitude",
@@ -461,6 +464,16 @@ def test_jd_arange_rounding():
     expected = [2459000.0, 2459000.03333333333, 2459000.06666666667, 2459000.1]
     result = jd_arange(a, b, dr, decimals=11)
     assert result.jd.tolist() == expected
+
+
+def test_jd_arange_too_many_results():
+    # A tiny step over a wide span must be rejected while building, not after
+    # the whole (potentially enormous) list has been allocated.
+    a = 2459000.0
+    b = 2459001.0
+    dr = 1e-9
+    with pytest.raises(ValidationError, match="Too many results to return"):
+        jd_arange(a, b, dr)
 
 
 def test_jd_arange_no_results():

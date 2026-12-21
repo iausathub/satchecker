@@ -206,14 +206,12 @@ def validate_parameters(
                 )
 
         try:
+            # jd_arange caps the result count while building the sequence.
             julian_dates = jd_arange(
                 float(parameters["startjd"]),
                 float(parameters["stopjd"]),
                 jd_step,
             )
-
-            if len(julian_dates) > 1000:
-                raise ValidationError(400, error_messages.TOO_MANY_RESULTS)
 
             parameters["julian_dates"] = julian_dates
 
@@ -663,7 +661,7 @@ def validate_parameters(
     return dict(parameters)
 
 
-def jd_arange(a, b, dr, decimals=11):
+def jd_arange(a, b, dr, decimals=11, max_results=1000):
     """
     Generates a sequence of Julian Dates between two given dates with a specified increment.
 
@@ -682,6 +680,9 @@ def jd_arange(a, b, dr, decimals=11):
     decimals : int, optional
         The number of decimal places to which each computed Julian Date should be rounded.
         Default is 11.
+    max_results : int, optional
+        The maximum number of dates to generate. The limit is enforced while the
+        sequence is built so a tiny `dr` can't exhaust memory. Default is 1000.
 
     Returns
     -------
@@ -691,6 +692,8 @@ def jd_arange(a, b, dr, decimals=11):
 
     Raises
     ------
+    400:
+        If the sequence would contain more than `max_results` dates.
     500:
         If an invalid Julian Date is encountered.
     """  # noqa: E501
@@ -702,11 +705,15 @@ def jd_arange(a, b, dr, decimals=11):
             if tmp > b:
                 break
             res.append(tmp)
+            if len(res) > max_results:
+                raise ValidationError(400, error_messages.TOO_MANY_RESULTS)
             k += 1
         dates = np.asarray(res)
 
         results = Time(dates, format="jd", scale="ut1")
     except Exception as e:
+        if isinstance(e, ValidationError):
+            raise e
         raise ValidationError(500, error_messages.INVALID_JD, e) from e
 
     return results
