@@ -1,0 +1,1 @@
+Fixed TDM FOV passes (data_source=aerospace) shifting the time window back by half the duration when only a start time was given, which dropped prediction points in the second half of the exposure and included points before it.

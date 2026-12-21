@@ -601,7 +601,11 @@ def get_satellite_passes_in_fov_tdm(
 
     base_time = mid_obs_time_jd if mid_obs_time_jd is not None else start_time_jd
     base_datetime = astropy_time_to_datetime_utc(base_time)
-    time_param_datetime = base_datetime - timedelta(seconds=duration / 2)
+    time_param_datetime = (
+        base_datetime - timedelta(seconds=duration / 2)
+        if mid_obs_time_jd is not None
+        else base_datetime
+    )
     time_param = Time(time_param_datetime)
 
     # Get all current TLEs

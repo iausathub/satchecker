@@ -832,6 +832,66 @@ def test_satellite_outside_fov_tdm(test_location, test_time):
     assert result["data"]["total_position_results"] == 0
 
 
+def test_satellite_in_fov_tdm_start_time(test_location, test_time):
+    """A start_time_jd defines the window [start, start + duration].
+
+    A prediction point in the second half of that window (past the midpoint)
+    must be included. Previously the time window was incorrectly shifted back
+    by duration/2, which dropped such points.
+    """
+    satellite = SatelliteFactory(
+        sat_name="FENGYUN 1C DEB",
+        sat_number=31746,
+        decay_date=None,
+        has_current_sat_number=True,
+        constellation="starlink",
+    )
+
+    # Wide prediction range so the repository returns the prediction
+    # regardless of the (buggy or fixed) query epoch; this isolates the
+    # in-time mask behavior.
+    tdm_prediction = TdmPredictionFactory(
+        id=1,
+        satellite=satellite,
+        creation_date=test_time,
+        time_range_start=test_time - timedelta(minutes=10),
+        time_range_end=test_time + timedelta(minutes=20),
+    )
+
+    # 420s into a 600s window: inside [start, start + duration] but past the
+    # midpoint, so the old shifted window [start - 300, start + 300] dropped it.
+    point = TdmPredictionPointFactory(
+        tdm_prediction_id=tdm_prediction.id,
+        timestamp=test_time.to_datetime(timezone.utc) + timedelta(seconds=420),
+        right_ascension=48.797270,
+        declination=75.774139,
+        apparent_magnitude=10.0,
+        satellite_number=31746,
+        satellite_name="FENGYUN 1C DEB",
+    )
+    tdm_repo = FakeTdmPredictionRepository(
+        tdm_prediction_points=[point], tdm_predictions=[tdm_prediction]
+    )
+
+    result = get_satellite_passes_in_fov_tdm(
+        tdm_repo,
+        site="LSST",
+        location=test_location,
+        mid_obs_time_jd=None,
+        start_time_jd=test_time,
+        duration=600,
+        ra=48.797270,
+        dec=75.774139,
+        fov_radius=2.0,
+        group_by="satellite",
+        constellation="starlink",
+        api_source="test",
+        api_version="1.0",
+    )
+
+    assert result["data"]["total_position_results"] == 1
+
+
 def test_empty_tle_list(test_location, test_time):
     """Test behavior with no TLEs available"""
     tle_repo = FakeTLERepository([])
