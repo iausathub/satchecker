@@ -26,21 +26,17 @@ if set_temp_cache._temp_path is None:
     set_temp_cache(cache_dir).__enter__()
 
 
-# TODO: Verify if teme_to_ecef is correct
-# The results of this function in combination with the other coordinate system updates
-# for SGP4 give results similar to, but not identical to, the Skyfield results, so each
-# new conversion needs to be individually verified
 def teme_to_ecef(r_teme: list[float], theta_gst: float) -> np.ndarray:
     """
     Convert TEME (True Equator, Mean Equinox) coordinates to ECEF (Earth-Centered,
     Earth-Fixed) coordinates.
 
-    This function applies a rotation matrix to transform the coordinates from the
-    TEME frame to the ECEF frame.
+    This rotation gives pseudo-Earth-fixed (PEF) coordinates. Polar motion
+    is omitted, so the result approximates ITRS.
 
     Args:
         r_teme (list[float]): The TEME coordinates.
-        theta_gst (float): The Greenwich Sidereal Time angle.
+        theta_gst (float): Greenwich mean sidereal time (IAU 1982) in radians.
 
     Returns:
         np.ndarray: The ECEF coordinates.

@@ -14,7 +14,6 @@ from astropy.coordinates import EarthLocation
 from astropy.time import Time, TimeDelta
 from sgp4.api import Satrec
 from skyfield.api import wgs84
-from skyfield.nutationlib import iau2000b
 
 from api.adapters.repositories.ephemeris_repository import AbstractEphemerisRepository
 from api.domain.models.interpolable_ephemeris import InterpolableEphemeris
@@ -45,7 +44,6 @@ from api.utils.interpolation_utils import (
 )
 from api.utils.orbital_data_utils import omm_to_tle_lines
 from api.utils.skyfield_loader import load
-from api.utils.time_utils import jd_to_gst
 
 logger = logging.getLogger(__name__)
 _ts = load.timescale()
@@ -389,18 +387,9 @@ class SGP4PropagationStrategy(BasePropagationStrategy):  # pragma: no cover
         location_itrs = observer_location.itrs.cartesian.xyz.value / 1000
         for julian_date in julian_dates:
 
-            # Compute the coordinates of the CIP (Celestial Intermediate Pole)
-            dpsi, deps = iau2000b(julian_date)
-
-            # Compute the nutation in longitude
-            nutation_arcsec = dpsi / 10000000  # Convert from arcseconds to degrees
-            nutation = nutation_arcsec / 3600
-
-            location_itrs = np.array(location_itrs)
-            theta_gst = jd_to_gst(julian_date, nutation)
-            obs_gcrs = observer_location.get_gcrs(
-                obstime=Time(julian_date, format="jd")
-            )
+            obstime = Time(julian_date, format="jd", scale="utc")
+            # TEME uses the mean equinox. Adding nutation shifts the ground track.
+            theta_gst = obstime.sidereal_time("mean", "greenwich", model="IAU1982").rad
 
             # Split Julian Date into integer and fractional parts for full accuracy
             # See Usage note here: https://pypi.org/project/sgp4/
@@ -439,9 +428,7 @@ class SGP4PropagationStrategy(BasePropagationStrategy):  # pragma: no cover
             distance = None
             ddistance = None
 
-            obs_gcrs = observer_location.get_gcrs_posvel(
-                obstime=Time(julian_date, format="jd")
-            )
+            obs_gcrs = observer_location.get_gcrs_posvel(obstime=obstime)
             obs_gcrs = obs_gcrs[0].xyz.value / 1000
 
             results.append(
