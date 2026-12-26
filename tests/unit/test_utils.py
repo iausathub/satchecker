@@ -7,7 +7,8 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
-from skyfield.api import wgs84
+from astropy.utils import iers
+from skyfield.api import EarthSatellite, load, wgs84
 from tests.factories.satellite_factory import SatelliteFactory
 from tests.factories.tle_factory import TLEFactory
 
@@ -16,6 +17,7 @@ from api.utils import coordinate_systems, time_utils
 from api.utils.output_utils import position_data_to_json
 from api.utils.propagation_strategies import (
     FOVParallelPropagationStrategy,
+    SGP4PropagationStrategy,
     SkyfieldPropagationStrategy,
     process_satellite_batch,
 )
@@ -36,6 +38,36 @@ def _tle_from_lines(tle_line_1: str, tle_line_2: str):
         data_source="test",
         satellite=SatelliteFactory(sat_number="25544", sat_name="ISS"),
     )
+
+
+def test_sgp4_altaz_matches_skyfield(monkeypatch):
+    # A close pass makes the observer sensitive to a small Earth rotation error.
+    line1 = "1 25544U 98067A   20333.54791667  .00016717  00000-0  10270-3 0  9000"
+    line2 = "2 25544  51.6442  21.4611 0001363  85.7861  74.4771 15.49180547  1000"
+    tle = TLEFactory(tle_line1=line1, tle_line2=line2)
+    ts = load.timescale(builtin=True)
+    satellite = EarthSatellite(line1, line2, ts=ts)
+    observer = wgs84.latlon(18.0, -72.0)
+    start = Time("2020-11-28T13:09:00", scale="utc").jd
+    dates = [start, start + 60 / 86400]
+
+    # Keep the test offline and independent of the solar ephemeris.
+    monkeypatch.setattr(
+        "api.utils.propagation_strategies.get_phase_angle", lambda *a: 0.0
+    )
+    monkeypatch.setattr(
+        "api.utils.propagation_strategies.is_illuminated", lambda *a: True
+    )
+    with iers.conf.set_temp("auto_download", False):
+        results = SGP4PropagationStrategy().propagate(dates, tle, 18.0, -72.0, 0.0)
+
+    for jd, result in zip(dates, results, strict=True):
+        t = ts.from_astropy(Time(jd, format="jd", scale="utc"))
+        alt, az, _ = (satellite - observer).at(t).altaz()
+        # Allow one arcsecond for differences between bundled UT1 tables.
+        np.testing.assert_allclose(
+            [result.alt, result.az], [alt.degrees, az.degrees], rtol=0, atol=1 / 3600
+        )
 
 
 def test_icrf2radec_degrees_unit():
