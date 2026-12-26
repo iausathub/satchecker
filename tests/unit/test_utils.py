@@ -7,7 +7,8 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
-from skyfield.api import wgs84
+from astropy.utils import iers
+from skyfield.api import EarthSatellite, load, wgs84
 from tests.factories.satellite_factory import SatelliteFactory
 from tests.factories.tle_factory import TLEFactory
 
@@ -16,6 +17,7 @@ from api.utils import coordinate_systems, time_utils
 from api.utils.output_utils import position_data_to_json
 from api.utils.propagation_strategies import (
     FOVParallelPropagationStrategy,
+    SGP4PropagationStrategy,
     SkyfieldPropagationStrategy,
     process_satellite_batch,
 )
@@ -36,6 +38,73 @@ def _tle_from_lines(tle_line_1: str, tle_line_2: str):
         data_source="test",
         satellite=SatelliteFactory(sat_number="25544", sat_name="ISS"),
     )
+
+
+def test_teme_to_ecef_vallado_appendix_c():
+    # Vallado et al., AIAA 2006-6753 Rev 2, Appendix C, Eq. C-2 (p. 32).
+    # https://celestrak.org/publications/AIAA/2006-6753/AIAA-2006-6753-Rev2.pdf
+    import erfa
+
+    epoch = Time("2004-04-06T07:51:28.386", scale="utc")
+    epoch.delta_ut1_utc = -0.439961
+    gmst = epoch.sidereal_time("mean", "greenwich", model="IAU1982").rad
+    teme_km = [5094.18016210, 6127.64465950, 6380.34453270]
+    pef_km = coordinate_systems.teme_to_ecef(teme_km, gmst)
+
+    # The paper gives ITRF. Apply its polar motion only in the test, once.
+    xp, yp = np.deg2rad(np.array([-0.140682, 0.333309]) / 3600)
+    itrf_km = erfa.pom00(xp, yp, 0.0) @ pef_km
+    # Allow 2 cm for single vs split Julian date rounding in the reference.
+    np.testing.assert_allclose(
+        itrf_km,
+        [-1033.47938300, 7901.29527540, 6380.35659580],
+        rtol=0,
+        atol=2e-5,
+    )
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon"),
+    [
+        (18.0, -72.0),  # Mid-pass
+        (15.3629, -76.1713),  # Near zenith at the first sample
+        (-4.6371, -76.1713),  # Near the horizon
+    ],
+)
+def test_sgp4_altaz_matches_skyfield(monkeypatch, lat, lon):
+    from astropy.coordinates import angular_separation
+
+    line1 = "1 25544U 98067A   20333.54791667  .00016717  00000-0  10270-3 0  9000"
+    line2 = "2 25544  51.6442  21.4611 0001363  85.7861  74.4771 15.49180547  1000"
+    tle = TLEFactory(tle_line1=line1, tle_line2=line2)
+    ts = load.timescale(builtin=True)
+    satellite = EarthSatellite(line1, line2, ts=ts)
+    observer = wgs84.latlon(lat, lon)
+    start = Time("2020-11-28T13:09:00", scale="utc").jd
+    dates = [start, start + 60 / 86400]
+
+    # Keep the test offline and independent of the solar ephemeris.
+    monkeypatch.setattr(
+        "api.utils.propagation_strategies.get_phase_angle", lambda *a: 0.0
+    )
+    monkeypatch.setattr(
+        "api.utils.propagation_strategies.is_illuminated", lambda *a: True
+    )
+    with iers.conf.set_temp("auto_download", False):
+        results = SGP4PropagationStrategy().propagate(dates, tle, lat, lon, 0.0)
+
+    for jd, result in zip(dates, results, strict=True):
+        t = ts.from_astropy(Time(jd, format="jd", scale="utc"))
+        alt, az, _ = (satellite - observer).at(t).altaz()
+        # Azimuth wraps at north and is ill-conditioned near zenith. Compare
+        # sight lines, allowing 1 arcsec for differences in bundled UT1 data.
+        separation = angular_separation(
+            result.az * u.deg,
+            result.alt * u.deg,
+            az.degrees * u.deg,
+            alt.degrees * u.deg,
+        )
+        assert separation.to_value(u.arcsec) < 1.0
 
 
 def test_icrf2radec_degrees_unit():
