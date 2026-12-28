@@ -1,0 +1,16 @@
+error,where,time_s,LEO_arcsec,LEO_m,GEO_arcsec,GEO_m,note
+Skyfield 1.53 bundled UT1-UTC (0.251 s off IERS),all propagation,0.251,821.2,1915,6.196,879.4,
+Input JD read as UT1 when given as UTC (|UT1-UTC|),"ephemeris, FOV",0.1194,377,878.8,2.644,375.2,
+Krogh path reads the same JD as UTC (inconsistent with TLE path),Krogh interpolation,0.1194,377,878.8,2.644,375.2,
+Leap second between element epoch and request not counted,SGP4 tsince,1,3271,7629,24.69,3503,
+OMM epoch truncated to whole seconds (worst case),OMM ingest,1,3271,7629,24.69,3503,
+Generated TLE epoch: UT1 stored as UTC,TLE fitting,0.1194,390.7,910.9,2.948,418.3,
+"Returned julian_date rounded to 1e-8 d (worst case, half step)",API output,0.000432,1.414,3.296,0.01066,1.513,
+Single-float JD (half the 2.4e6 d spacing),time handling,2e-05,0.06544,0.1526,0.0004937,0.07007,
+MEME/EME2000 used as GCRS (no frame bias),Starlink ephemerides,,0.3027,0.7158,0.02062,2.923,
+No polar motion at the observer,observer ITRS->GCRS,,4.788,11.24,0.07171,11.3,
+ecef_to_itrs divides x by (1+f),coordinate_systems,,2296,6078,21.35,3069,
+"itrs_to_gcrs: GAST rotation only (no precession-nutation, bias)",coordinate_systems,,1.152e+04,2.692e+04,182.5,2.596e+04,
+"GAST built as GMST + dpsi, not + equation of the equinoxes",time_utils.jd_to_gst,0.0589,10.02,23.7,0.168,23.8,
+Geometric Sun instead of apparent (annual aberration 20.82 arcsec; light time alone 0.007 arcsec),"illumination, phase angle",,,693.9,,3543,"shadow-edge shift; entry/exit time 0.091 s (LEO, 7.62 km/s), 1.05 s (GEO-like, 3.37 km/s)"
+TT used where TDB belongs at the JPL ephemeris (1.7 ms),Sun/Moon lookup,0.0017,,,,,
