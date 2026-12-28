@@ -8,13 +8,30 @@ from connections import get_spacetrack_login
 from psycopg2.extras import execute_values
 from sgp4.api import Satrec
 
-from api.astro.timescales import utc_jd_to_datetime
+from api.astro.timescales import check_utc_label, utc_jd_to_datetime
 
 # Highest catalog number a real NORAD id can hold (alpha-5 ceiling: "Z9999").
 # Celestrak publishes freshly launched objects under temporary placeholder ids
 # above this range until they are officially cataloged; those are not real ids
 # and must not remain the current designation once the real id arrives.
 MAX_VALID_NORAD = 339999
+
+
+def check_record_time_system(record: dict) -> None:
+    """Refuse an OMM record whose ``TIME_SYSTEM`` names a scale other than UTC.
+
+    SGP4 element sets are defined on UTC epochs; a record without
+    ``TIME_SYSTEM`` (TLE-style records, many JSON OMMs) is taken as UTC.
+
+    Raises:
+        ValueError: if ``TIME_SYSTEM`` is TAI, GPS, TT or another non-UTC scale.
+    """
+    try:
+        check_utc_label(record.get("TIME_SYSTEM"))
+    except ValueError as err:
+        raise ValueError(
+            f"OMM TIME_SYSTEM: {err}; SGP4 element sets need UTC epochs"
+        ) from err
 
 
 def _parse_omm_float(value):
@@ -329,6 +346,7 @@ def add_orbital_data_list_to_db(
             # records still pending in this transaction.
             cursor.execute("SAVEPOINT record_savepoint")
             try:
+                check_record_time_system(record)
                 orbital_data_tuple = insert_record(
                     record,
                     cursor,

@@ -167,8 +167,9 @@ All new parameters are optional and keyword-compatible.
 | `data.frame_transforms`: new `operator_gcrs`, `gcrs_to_teme`, `EME2000_LABELS` | |
 | `data.orbital_data_generation` | Fits on UTC epochs with WGS72 constants. The seed elements come from the TEME state (new `osculating_elements`, `jday_datetime`). |
 | `data.tle_utils.insert_record` | Lost its unused `timescale` argument. |
-| `data.ephemeris_utils.parse_ephemeris_file` | Keeps timestamps to the microsecond. Refuses files whose start/stop times are not labelled UTC. |
-| `api.astro.SGP4Satellite.from_omm` | Refuses an OMM whose `TIME_SYSTEM` is not UTC. |
+| `data.ephemeris_utils.parse_ephemeris_file` | Keeps timestamps to the microsecond. Refuses a file whose header times name a scale other than UTC (TAI, GPS, TT, ...); a missing or unfamiliar label is read as UTC with a warning, so a header-format change does not stop ingestion. |
+| `api.astro.SGP4Satellite.from_omm`; new `data.tle_utils.check_record_time_system` (called for every ingested record) | Refuse an OMM whose `TIME_SYSTEM` names a scale other than UTC; a record without `TIME_SYSTEM` is taken as UTC. A refused record is skipped and logged by the existing per-record path. |
+| new `api.astro.timescales.check_utc_label`, `NON_UTC_TIME_SYSTEMS` | Shared classification of time-system labels (`utc`, `unlabelled`, `unknown`; raises for a named non-UTC scale). |
 
 ---
 

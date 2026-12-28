@@ -189,6 +189,42 @@ def tdb_minus_tt(tt1: np.ndarray, tt2: np.ndarray) -> np.ndarray:
 # --------------------------------------------------------------------------
 # Epoch
 # --------------------------------------------------------------------------
+#: Time-system labels (CCSDS ``TIME_SYSTEM`` values and common spellings) that
+#: name a scale other than UTC.  Data carrying one of these is refused rather
+#: than read as UTC, which would shift it by up to a minute.
+NON_UTC_TIME_SYSTEMS = frozenset(
+    {"TAI", "TT", "TDT", "ET", "TDB", "TCB", "TCG", "GPS", "GPST", "UT1", "GMST"}
+)
+
+
+def check_utc_label(label) -> str:
+    """Classify a time-system label for data that SatChecker reads as UTC.
+
+    Args:
+        label: A CCSDS ``TIME_SYSTEM`` value, or the time-system word of an
+            operator file's header (``"UTC"``, ``"Z"``...), or ``None``.
+
+    Returns:
+        ``"utc"`` for UTC (``UTC``, ``Z``), ``"unlabelled"`` when there is no
+        label, ``"unknown"`` for any other word.  Callers treat the last two
+        as UTC and may warn.
+
+    Raises:
+        ValueError: if the label names another time scale
+            (:data:`NON_UTC_TIME_SYSTEMS`).
+    """
+    if label is None:
+        return "unlabelled"
+    word = str(label).strip().upper()
+    if not word:
+        return "unlabelled"
+    if word in ("UTC", "Z"):
+        return "utc"
+    if word in NON_UTC_TIME_SYSTEMS:
+        raise ValueError(f"time system {word!r} is not UTC")
+    return "unknown"
+
+
 class _LRU:
     """A small least-recently-used cache (dict order), safe enough for threads:
     a lost race only recomputes a value."""
