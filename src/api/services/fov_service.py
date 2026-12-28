@@ -795,7 +795,7 @@ def get_satellites_above_horizon(
     geometry = Geometry.at(
         Site(location.lat.value, location.lon.value, location.height.value), epoch
     )
-    sun_geo = bodies.sun_position(epoch) if illuminated_only else None
+    sun_geo = bodies.apparent_sun(epoch) if illuminated_only else None
     date_time = epoch.to_datetime()[0]
 
     all_results = []
