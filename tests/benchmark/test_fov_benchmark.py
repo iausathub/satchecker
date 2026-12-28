@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timedelta
 from functools import wraps
 from time import sleep
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import numpy as np
 import pytest
@@ -249,9 +249,23 @@ def test_benchmark_get_satellites_above_horizon_complete(
     # Mock the fov_data_to_json function to return a simple dictionary
     mock_fov_data_to_json.return_value = {"results": [], "visible_satellites": 0}
 
+    # Both repositories serve the same sample TLEs (which one is asked depends
+    # on the date's side of ORBITAL_ELEMENTS_CUTOFF).
+    tles = mock_tle_repository.mock_tles
+    mock_tle_repository.get_all_orbital_data_at_epoch = MagicMock(
+        return_value=(tles, len(tles), None)
+    )
+    orbital_elements_repo = MagicMock()
+    orbital_elements_repo.get_all_orbital_data_at_epoch.return_value = (
+        tles,
+        len(tles),
+        None,
+    )
+
     def run_full_function():
         return get_satellites_above_horizon(
             tle_repo=mock_tle_repository,
+            orbital_elements_repo=orbital_elements_repo,
             location=location,
             julian_dates=[mid_obs_time],
             min_altitude=10.0,
