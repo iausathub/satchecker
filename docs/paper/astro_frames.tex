@@ -270,8 +270,9 @@ $\delta\epsilon_0=-\SI{0.0068192}{\arcsecond}$,
 $\delta\alpha_0=-\SI{0.0146}{\arcsecond}$ and
 $\epsilon_0=\SI{84381.448}{\arcsecond}$. We apply $\mathsf B\T$ to positions and
 velocities. Treating EME2000 as the GCRS displaces a LEO satellite by about
-\SI{0.7}{m}. Operator files whose times are not labelled UTC, and OMMs whose
-\texttt{TIME\_SYSTEM} is not UTC, are now refused rather than misread.
+\SI{0.7}{m}. Operator files and OMM records that declare a time scale other than UTC
+(TAI, GPS, TT, \dots) are now refused rather than misread; an unlabelled time is
+read as UTC, with a warning for operator files.
 
 \section{Observer and topocentric quantities}\label{sec:obs}
 

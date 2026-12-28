@@ -19,6 +19,7 @@ from orbital_data_generation import (
 )
 from psycopg2.extras import execute_values
 
+from api.astro.timescales import check_utc_label
 from api.domain.models.interpolable_ephemeris import (
     EphemerisPoint,
     InterpolableEphemeris,
@@ -291,12 +292,27 @@ def parse_ephemeris_file(file_content: str, filename: str) -> dict:
         raise ValueError("Expected UVW frame specification")
 
     # The operator files state their time system in the header times
-    # ("... UTC"); every timestamp below is read as UTC, so refuse a file that
-    # declares something else instead of shifting it silently.
+    # ("2025-10-10 19:07:42 UTC") and every timestamp below is read as UTC.
+    # A file that names another scale (TAI, GPS, ...) is refused rather than
+    # shifted silently; a missing or unfamiliar label is read as UTC with a
+    # warning, so a change of header format does not stop ingestion.
     for key in ("ephemeris_start", "ephemeris_stop"):
-        value = headers.get(key, "")
-        if value and not value.upper().endswith("UTC"):
-            raise ValueError(f"{key} {value!r} is not labelled UTC")
+        value = headers.get(key, "").strip()
+        if not value:
+            continue
+        label = value.split()[-1] if " " in value else ""
+        if not label and value.upper().endswith("Z"):
+            label = "Z"
+        try:
+            kind = check_utc_label(label)
+        except ValueError as err:
+            raise ValueError(f"{key} {value!r}: {err}") from err
+        if kind != "utc":
+            logging.warning(
+                "%s %r has no UTC label; reading the file's times as UTC",
+                key,
+                value,
+            )
 
     # Extract satellite name from filename
     # Format: MEME_57851_STARLINK-30405_1490204_Operational_1432778700_UNCLASSIFIED

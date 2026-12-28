@@ -35,7 +35,7 @@ from sgp4 import omm as sgp4_omm
 from sgp4.api import Satrec
 
 from api.astro import frames, observer
-from api.astro.timescales import Epoch, utc_jd_to_datetime
+from api.astro.timescales import Epoch, check_utc_label, utc_jd_to_datetime
 
 C_KM_S = 299792.458
 
@@ -86,12 +86,17 @@ class SGP4Satellite:
         """From CCSDS OMM keywords (``EPOCH``, ``MEAN_MOTION``, ...).
 
         SGP4 mean elements are defined on a UTC epoch (CCSDS 502.0-B-3, OMM
-        with ``MEAN_ELEMENT_THEORY = SGP4``); an OMM declaring another
-        ``TIME_SYSTEM`` is refused rather than read one leap-second count off.
+        with ``MEAN_ELEMENT_THEORY = SGP4``).  An OMM whose ``TIME_SYSTEM``
+        names another scale (TAI, GPS, ...) is refused rather than misread; a
+        missing ``TIME_SYSTEM`` is taken as UTC.
+
+        Raises:
+            ValueError: if ``TIME_SYSTEM`` names a scale other than UTC.
         """
-        time_system = str(fields.get("TIME_SYSTEM", "UTC")).strip().upper()
-        if time_system != "UTC":
-            raise ValueError(f"OMM TIME_SYSTEM {time_system!r}: SGP4 needs UTC epochs")
+        try:
+            check_utc_label(fields.get("TIME_SYSTEM"))
+        except ValueError as err:
+            raise ValueError(f"OMM TIME_SYSTEM: {err}; SGP4 needs UTC epochs") from err
         sat = Satrec()
         sgp4_omm.initialize(sat, fields)
         return cls(sat, name or fields.get("OBJECT_NAME"))

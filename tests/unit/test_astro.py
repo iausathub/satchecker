@@ -5,6 +5,7 @@ Tolerances are those of the implementation, not of the physics: given the
 same inputs the routines reproduce SOFA to micro-arcseconds and nanoseconds.
 """
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import erfa
@@ -326,7 +327,21 @@ def test_omm_with_non_utc_time_system_is_refused():
         SGP4Satellite.from_omm(dict(fields, TIME_SYSTEM="TAI"))
 
 
-def test_operator_ephemeris_must_be_labelled_utc():
+def test_check_utc_label():
+    from api.astro.timescales import check_utc_label
+
+    assert check_utc_label("UTC") == "utc"
+    assert check_utc_label(" utc ") == "utc"
+    assert check_utc_label("Z") == "utc"
+    assert check_utc_label(None) == "unlabelled"
+    assert check_utc_label("") == "unlabelled"
+    assert check_utc_label("19:07:42") == "unknown"
+    for scale in ("TAI", "GPS", "tt", "TDB", "UT1"):
+        with pytest.raises(ValueError, match="not UTC"):
+            check_utc_label(scale)
+
+
+def test_operator_ephemeris_time_labels(caplog):
     from pathlib import Path
 
     from data.ephemeris_utils import parse_ephemeris_file
@@ -334,11 +349,34 @@ def test_operator_ephemeris_must_be_labelled_utc():
     path = Path(__file__).parents[1] / "fixtures" / "sample_starlink_ephemeris.txt"
     text = path.read_text()
     name = "MEME_57851_STARLINK-30405_1490204_Operational_1432778700_UNCLASSIFIED.txt"
-    assert len(parse_ephemeris_file(text, name)["timestamps"]) > 0
-    with pytest.raises(ValueError, match="not labelled UTC"):
+    reference = parse_ephemeris_file(text, name)["timestamps"]
+    assert len(reference) > 0
+    # an explicit non-UTC scale is refused
+    with pytest.raises(ValueError, match="not UTC"):
         parse_ephemeris_file(
             text.replace(" UTC ephemeris_stop", " TAI ephemeris_stop"), name
         )
+    # a missing label is read as UTC, with a warning, and ingestion goes on
+    caplog.clear()
+    unlabelled = text.replace(" UTC ephemeris_stop", " ephemeris_stop")
+    assert list(parse_ephemeris_file(unlabelled, name)["timestamps"]) == list(reference)
+    assert "no UTC label" in caplog.text
+    # ISO "Z" counts as UTC
+    caplog.clear()
+    iso = re.sub(
+        r"ephemeris_start:(\S+) (\S+) UTC", r"ephemeris_start:\1T\2Z", text, count=1
+    )
+    parse_ephemeris_file(iso, name)
+    assert "ephemeris_start" not in caplog.text
+
+
+def test_record_ingest_refuses_non_utc_omm():
+    from data.tle_utils import check_record_time_system
+
+    check_record_time_system({"OBJECT_NAME": "X"})  # no TIME_SYSTEM: UTC
+    check_record_time_system({"TIME_SYSTEM": "UTC"})
+    with pytest.raises(ValueError, match="not UTC"):
+        check_record_time_system({"TIME_SYSTEM": "GPS"})
 
 
 def _angle(a, b):
