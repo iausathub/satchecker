@@ -66,8 +66,15 @@ def get_ephemeris_by_name():
         type: number
         format: float
         required: true
-        description: UT1 Universal Time Julian Date. An input of 0 will use the TLE epoch.
+        description: Julian Date on the scale given by time_scale (UT1 by default). An input of 0 will use the TLE epoch.
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: min_altitude
         in: query
         type: number
@@ -250,6 +257,13 @@ def get_ephemeris_by_name_jdstep():
         required: true
         description: Start time of the ephemeris calculation in Julian date
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: stopjd
         in: query
         type: number
@@ -445,8 +459,15 @@ def get_ephemeris_by_catalog_number():
         type: number
         format: float
         required: true
-        description: UT1 Universal Time Julian Date. An input of 0 will use the TLE epoch.
+        description: Julian Date on the scale given by time_scale (UT1 by default). An input of 0 will use the TLE epoch.
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: min_altitude
         in: query
         type: number
@@ -624,6 +645,13 @@ def get_ephemeris_by_catalog_number_jdstep():
         required: true
         description: Start time of the ephemeris calculation in Julian date
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: stopjd
         in: query
         type: number
@@ -821,6 +849,13 @@ def get_ephemeris_by_tle():
         required: true
         description: UT1 Universal Time Julian Date (use 0 to use the TLE epoch)
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: min_altitude
         in: query
         type: number
@@ -979,6 +1014,13 @@ def get_ephemeris_by_tle_jdstep():
         required: true
         description: Start time of the ephemeris calculation in Julian date
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: stopjd
         in: query
         type: number

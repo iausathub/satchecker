@@ -9,6 +9,7 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 
 import numpy as np
+import pytest
 from tests.factories.satellite_factory import SatelliteFactory
 from tests.factories.tle_factory import TLEFactory
 
@@ -500,8 +501,10 @@ def test_fov_ephemeris_refinement_end_to_end_real_values(
     # Disabled until ephemeris positions are fully ready
     # assert refined_positions[0]["ra"] == 290.30728478
     # assert refined_positions[0]["dec"] == -18.57246244
-    assert tle_positions[0]["ra"] == 290.27460934
-    assert tle_positions[0]["dec"] == -18.5859209
+    # IERS UT1 and polar motion instead of Skyfield's stale bundled UT1-UTC;
+    # agrees with an astropy reference using the same EOP to 0.05 arcsec.
+    assert tle_positions[0]["ra"] == pytest.approx(290.2805143, abs=1e-6)
+    assert tle_positions[0]["dec"] == pytest.approx(-18.5819759, abs=1e-6)
     assert all(p["orbital_data_source"] == "tle" for p in tle_positions)
     # assert all(p["orbital_data_source"] == "ephemeris" for p in refined_positions)
     # assert all(

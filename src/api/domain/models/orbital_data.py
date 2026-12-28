@@ -1,8 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from skyfield.api import EarthSatellite, Timescale
-
+from api.astro.satellite import SGP4Satellite
 from api.domain.models.satellite import Satellite
 
 
@@ -27,7 +26,8 @@ class OrbitalData(ABC):
     def is_supplemental(self) -> bool: ...
 
     @abstractmethod
-    def to_earth_satellite(self, ts: Timescale) -> EarthSatellite: ...
+    def to_sgp4_satellite(self) -> SGP4Satellite:
+        """The element set ready for SGP4 propagation (:mod:`api.astro`)."""
 
     # @abstractmethod
     # def to_tle_lines(self) -> tuple[str, str]:

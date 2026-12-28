@@ -46,6 +46,26 @@ def extract_parameters(request, parameter_list):
     return parameters
 
 
+#: Time scales accepted for input Julian dates (``time_scale`` parameter)
+SUPPORTED_TIME_SCALES = ("ut1", "utc", "tt", "tai", "tdb")
+
+
+def _time_scale(request) -> str:
+    """The ``time_scale`` request parameter (default UT1, for compatibility)."""
+    try:
+        value = request.args.get("time_scale", None)
+    except Exception:
+        value = None
+    scale = (value or "ut1").strip().lower()
+    if scale not in SUPPORTED_TIME_SCALES:
+        raise ValidationError(
+            400,
+            error_messages.INVALID_PARAMETER
+            + f" - time_scale must be one of {', '.join(SUPPORTED_TIME_SCALES)}",
+        )
+    return scale
+
+
 def _parse_norad_id(value: Any, param_name: str = "id") -> int:
     """Validate and convert a NORAD ID parameter to an integer.
 
@@ -96,6 +116,7 @@ def validate_parameters(
             invalid, if the altitude parameters are invalid, or if the data source is invalid.
     """  # noqa: E501
     parameters = extract_parameters(request, parameter_list)
+    time_scale = _time_scale(request)
 
     for param in required_parameters:
         if param not in parameters.keys() or parameters[param] is None:
@@ -177,7 +198,7 @@ def validate_parameters(
             # Convert the Julian Date to an astropy Time object - the new
             # parameter is a list to match the case for the jd range requests
             parameters["julian_dates"] = [
-                Time(parameters["julian_date"], format="jd", scale="ut1")
+                Time(parameters["julian_date"], format="jd", scale=time_scale)
             ]
 
         except Exception as e:
@@ -198,6 +219,7 @@ def validate_parameters(
                 float(parameters["startjd"]),
                 float(parameters["stopjd"]),
                 jd_step,
+                time_scale=time_scale,
             )
 
             if len(julian_dates) > 1000:
@@ -279,7 +301,7 @@ def validate_parameters(
     if "end_date_jd" in parameters.keys() and parameters["end_date_jd"] is not None:
         try:
             parameters["end_date_jd"] = (
-                Time(parameters["end_date_jd"], format="jd", scale="ut1")
+                Time(parameters["end_date_jd"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -291,7 +313,7 @@ def validate_parameters(
     if "start_date_jd" in parameters.keys() and parameters["start_date_jd"] is not None:
         try:
             parameters["start_date_jd"] = (
-                Time(parameters["start_date_jd"], format="jd", scale="ut1")
+                Time(parameters["start_date_jd"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -328,7 +350,7 @@ def validate_parameters(
         )
         try:
             parameters[time_param] = Time(
-                parameters[time_param], format="jd", scale="ut1"
+                parameters[time_param], format="jd", scale=time_scale
             )
         except Exception as e:
             raise ValidationError(
@@ -342,7 +364,7 @@ def validate_parameters(
     if "epoch" in parameters.keys() and parameters["epoch"] is not None:
         try:
             parameters["epoch"] = (
-                Time(parameters["epoch"], format="jd", scale="ut1")
+                Time(parameters["epoch"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -597,7 +619,7 @@ def validate_parameters(
             and parameters["launch_date_start"] is not None
         ):
             parameters["launch_date_start"] = (
-                Time(parameters["launch_date_start"], format="jd", scale="ut1")
+                Time(parameters["launch_date_start"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -606,7 +628,7 @@ def validate_parameters(
             and parameters["launch_date_end"] is not None
         ):
             parameters["launch_date_end"] = (
-                Time(parameters["launch_date_end"], format="jd", scale="ut1")
+                Time(parameters["launch_date_end"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -615,7 +637,7 @@ def validate_parameters(
             and parameters["decay_date_start"] is not None
         ):
             parameters["decay_date_start"] = (
-                Time(parameters["decay_date_start"], format="jd", scale="ut1")
+                Time(parameters["decay_date_start"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -624,7 +646,7 @@ def validate_parameters(
             and parameters["decay_date_end"] is not None
         ):
             parameters["decay_date_end"] = (
-                Time(parameters["decay_date_end"], format="jd", scale="ut1")
+                Time(parameters["decay_date_end"], format="jd", scale=time_scale)
                 .to_datetime()
                 .replace(tzinfo=timezone.utc)
             )
@@ -648,10 +670,12 @@ def validate_parameters(
     if "launch_id" in parameters.keys() and parameters["launch_id"] is not None:
         parameters["launch_id"] = str(parameters["launch_id"]).upper()
 
+    # Added last, so the single-parameter "name" check above is unaffected.
+    parameters["time_scale"] = time_scale
     return dict(parameters)
 
 
-def jd_arange(a, b, dr, decimals=11):
+def jd_arange(a, b, dr, decimals=11, time_scale="ut1"):
     """
     Generates a sequence of Julian Dates between two given dates with a specified increment.
 
@@ -693,7 +717,7 @@ def jd_arange(a, b, dr, decimals=11):
             k += 1
         dates = np.asarray(res)
 
-        results = Time(dates, format="jd", scale="ut1")
+        results = Time(dates, format="jd", scale=time_scale)
     except Exception as e:
         raise ValidationError(500, error_messages.INVALID_JD, e) from e
 

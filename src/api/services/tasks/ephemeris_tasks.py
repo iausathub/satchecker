@@ -1,17 +1,20 @@
 import logging
 from typing import Any
 
+import numpy as np
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from flask import current_app, has_app_context
 
+from api.astro import Epoch
+from api.astro.eop import time_system_info
 from api.celery_app import celery
 from api.utils.orbital_data_utils import deserialize_orbital_data
 from api.utils.output_utils import position_data_to_json
 from api.utils.propagation_strategies import (
     PropagationInfo,
     SGP4PropagationStrategy,
-    SkyfieldPropagationStrategy,
+    StandardPropagationStrategy,
     TestPropagationStrategy,
 )
 
@@ -31,6 +34,7 @@ def process_results(
     data_source: str,
     api_source: str,
     api_version: str,
+    time_system: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Process the results of the satellite propagation.
@@ -77,6 +81,7 @@ def process_results(
         results,
         api_source,
         api_version,
+        time_system=time_system,
     )
     if has_app_context():
         current_app.logger.info("process results complete")
@@ -127,8 +132,9 @@ def generate_position_data(
     else:
         raise ValueError(f"Invalid propagation strategy: {propagation_strategy}")
 
-    # Convert all dates to JD values
+    # Convert all dates to JD values, on the scale the request gave them in
     jd_dates = [date.jd for date in dates]
+    time_scale = getattr(dates[0], "scale", "ut1") if dates else "ut1"
 
     result = method.apply(
         args=[
@@ -137,6 +143,7 @@ def generate_position_data(
             location.lon.value,
             location.height.value,
             jd_dates,
+            time_scale,
         ]
     )
 
@@ -153,6 +160,7 @@ def generate_position_data(
             orbital_data.data_source,
             api_source,
             api_version,
+            time_system_info(Epoch.from_jd(np.array(jd_dates), time_scale), time_scale),
         ]
     )
     result_dict: dict[str, Any] = processed_results.get()
@@ -163,9 +171,14 @@ def generate_position_data(
 
 
 @celery.task
-def propagate_satellite_skyfield(serialized_orbital_data, lat, long, height, jd):
+def propagate_satellite_skyfield(
+    serialized_orbital_data, lat, long, height, jd, time_scale="ut1"
+):
     """
-    Propagates satellite and observer states using the Skyfield library.
+    Propagates satellite and observer states (SGP4 + :mod:`api.astro`).
+
+    The task keeps its historical name so that queued work and worker routing
+    are unaffected; it no longer uses Skyfield.
 
     Args:
         serialized_orbital_data (dict): Serialized TLE or orbital elements data.
@@ -175,6 +188,7 @@ def propagate_satellite_skyfield(serialized_orbital_data, lat, long, height, jd)
         WGS84 ellipsoid.
         jd (float | list[float]): The Julian Date(s) at which to propagate
         the satellite.
+        time_scale (str): Time scale of ``jd`` (default UT1).
 
     Returns:
         list[tuple]: A list of tuples containing the propagated state of the
@@ -182,19 +196,20 @@ def propagate_satellite_skyfield(serialized_orbital_data, lat, long, height, jd)
     """
     orbital_data = deserialize_orbital_data(serialized_orbital_data)
     propagation_info = PropagationInfo(
-        SkyfieldPropagationStrategy(),
+        StandardPropagationStrategy(),
         jd,
         lat,
         long,
         height,
         orbital_data=orbital_data,
+        time_scale=time_scale,
     )
     return propagation_info.propagate()
 
 
 @celery.task
 def propagate_satellite_sgp4(
-    serialized_orbital_data, lat, long, height, jd
+    serialized_orbital_data, lat, long, height, jd, time_scale="ut1"
 ):  # pragma: no cover
     """
     Propagates satellite and observer states using the SGP4 model.
@@ -224,6 +239,7 @@ def propagate_satellite_sgp4(
         long,
         height,
         orbital_data=orbital_data,
+        time_scale=time_scale,
     )
     return propagation_info.propagate()
 

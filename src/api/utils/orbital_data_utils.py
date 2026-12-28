@@ -11,26 +11,15 @@ from api.adapters.repositories.tle_repository import SqlAlchemyTLERepository
 from api.domain.models.orbital_data import OrbitalData
 from api.domain.models.orbital_elements import OrbitalElements
 from api.domain.models.tle import TLE
-from api.utils.skyfield_loader import load
 
 ORBITAL_ELEMENTS_CUTOFF = datetime(2026, 7, 13, tzinfo=timezone.utc)
-
-_timescale = None
-
-
-def _get_timescale():
-    # Built lazily when needed.
-    global _timescale
-    if _timescale is None:
-        _timescale = load.timescale()
-    return _timescale
 
 
 def omm_to_tle_lines(orbital_elements: OrbitalElements) -> tuple[str, str]:
     """Convert OMM orbital elements to the equivalent TLE line pair.
 
-    export_tle expects the sgp4 Satrec, which skyfield stores on
-    EarthSatellite.model.
+    The OMM is initialised with ``sgp4.omm`` and written back out with
+    ``sgp4.exporter``.
 
     Args:
         orbital_elements: The OMM record to convert.
@@ -38,8 +27,8 @@ def omm_to_tle_lines(orbital_elements: OrbitalElements) -> tuple[str, str]:
     Returns:
         A ``(tle_line1, tle_line2)`` tuple.
     """
-    satellite = orbital_elements.to_earth_satellite(_get_timescale())
-    return cast("tuple[str, str]", exporter.export_tle(satellite.model))
+    satellite = orbital_elements.to_sgp4_satellite()
+    return cast("tuple[str, str]", exporter.export_tle(satellite.satrec))
 
 
 def serialize_orbital_data(orbital_data: TLE | OrbitalElements) -> dict[str, Any]:

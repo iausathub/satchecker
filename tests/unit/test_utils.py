@@ -7,7 +7,6 @@ import pytest
 from astropy import units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
-from skyfield.api import wgs84
 from tests.factories.satellite_factory import SatelliteFactory
 from tests.factories.tle_factory import TLEFactory
 
@@ -16,7 +15,7 @@ from api.utils import coordinate_systems, time_utils
 from api.utils.output_utils import position_data_to_json
 from api.utils.propagation_strategies import (
     FOVParallelPropagationStrategy,
-    SkyfieldPropagationStrategy,
+    StandardPropagationStrategy,
     process_satellite_batch,
 )
 
@@ -120,20 +119,17 @@ def test_calc_correct_position():
     lat = 34.0522
     long = -118.2437
     height = 100
-    expected_position = wgs84.latlon(lat, long, height)
-
     result = coordinate_systems.calculate_current_position(lat, long, height)
-    assert result.latitude.degrees == lat
-    assert result.longitude.degrees == long
-    assert result.elevation.m == expected_position.elevation.m
+    assert result.latitude == lat
+    assert result.longitude == long
+    assert result.elevation == height
 
     lat = "a"
     long = "b"
     height = "c"
 
-    # any numeric input works since values are converted to correct ranges
-    # in skyfield
-    with pytest.raises(TypeError):
+    # non-numeric input is rejected
+    with pytest.raises((TypeError, ValueError)):
         result = coordinate_systems.calculate_current_position(lat, long, height)
 
 
@@ -143,8 +139,10 @@ def test_tle_to_icrf_state_with_epoch():
     jd = 0  # Use epoch from TLE
 
     result = coordinate_systems.tle_to_icrf_state(tle_line_1, tle_line_2, jd)
-    assert result[0] == pytest.approx(6439.4733751377125, rel=1e-9)
-    assert result[5] == pytest.approx(5.726261362770601, rel=1e-9)
+    # At the TLE epoch itself (the old code used only the whole day of the
+    # epoch, jdsatepoch, i.e. 0h).  Agrees with astropy TEME -> GCRS to 2 mm.
+    assert result[0] == pytest.approx(-6476.482690264699, rel=1e-9)
+    assert result[5] == pytest.approx(-5.65719541192733, rel=1e-9)
     assert result.shape == (6,)
     assert isinstance(result, np.ndarray)
 
@@ -155,8 +153,10 @@ def test_tle_to_icrf_state_with_jd():
     jd = Time(2459000.5, format="jd")
 
     result = coordinate_systems.tle_to_icrf_state(tle_line_1, tle_line_2, jd)
-    assert result[0] == pytest.approx(-6300.1587196871105, rel=1e-9)
-    assert result[5] == pytest.approx(5.253949584720267, rel=1e-9)
+    # jd is a UTC astropy Time and is now read as UTC (it was read as UT1);
+    # agrees with astropy TEME -> GCRS to 5 mm.
+    assert result[0] == pytest.approx(-6299.599935684325, rel=1e-9)
+    assert result[5] == pytest.approx(5.253119182423004, rel=1e-9)
     assert result.shape == (6,)
     assert isinstance(result, np.ndarray)
 
@@ -170,20 +170,17 @@ def test_tle_to_icrf_state_invalid_tle():
         coordinate_systems.tle_to_icrf_state(tle_line_1, tle_line_2, jd)
 
 
-def test_skyfield_strategy_matches_astropy_reference():
-    # End-to-end cross-check of the production SkyfieldPropagationStrategy
-    # against an independent astropy pipeline (TEME -> ITRS -> GCRS) built from
-    # the same SGP4 propagation.
+def test_standard_strategy_matches_astropy_reference():
+    # End-to-end cross-check of the production propagation strategy against an
+    # independent astropy pipeline (TEME -> ITRS -> GCRS) built from the same
+    # SGP4 propagation.
     #
-    # The tolerances reflect the physics of a TLE, not slack: a TEME position is
-    # only frame-defined to ~1 km / a few tens of arcsec (the TEME-to-J2000
-    # convention differs slightly between libraries), so the geocentric range is
-    # checked to 50 m and the geocentric direction to 90". That ~1 km offset is
-    # amplified in the topocentric direction as the satellite nears the
-    # observer's zenith, so the returned topocentric RA/Dec is checked only
-    # coarsely (0.1 deg). Even that coarse bound catches gross frame errors: a
-    # missing precession/nutation term is ~0.36 deg, and unit or axis mistakes
-    # are far larger.
+    # TEME, ITRS and GCRS are exactly defined frames: with the same SGP4 state
+    # and Earth orientation the two pipelines agree to millimetres.  The
+    # tolerances below (1 m, 0.1 arcsec) allow only for astropy interpolating
+    # its own copy of the IERS tables linearly.  (Earlier versions of this
+    # test allowed 50 m and 0.1 deg, on the mistaken premise that TEME is
+    # defined only to ~1 km.)
     from astropy.coordinates import (
         GCRS,
         ITRS,
@@ -201,7 +198,7 @@ def test_skyfield_strategy_matches_astropy_reference():
 
     satrec = Satrec.twoline2rv(tle_line_1, tle_line_2)
     tle = _tle_from_lines(tle_line_1, tle_line_2)
-    strategy = SkyfieldPropagationStrategy()
+    strategy = StandardPropagationStrategy()
 
     def separation_arcsec(ra1, dec1, ra2, dec2):
         a, b, c, d = np.radians([ra1, dec1, ra2, dec2])
@@ -211,11 +208,14 @@ def test_skyfield_strategy_matches_astropy_reference():
     for minutes in (0.0, 30.0, 60.0, 90.0):
         day_fraction = satrec.jdsatepochF + minutes / 1440.0
         jd = satrec.jdsatepoch + day_fraction
-        position = strategy.propagate([jd], tle, lat, lon, elevation)[0]
+        # SGP4 time is UTC, so ask for UTC; the reference uses the same instant
+        position = strategy.propagate([jd], tle, lat, lon, elevation, time_scale="utc")[
+            0
+        ]
 
         error, teme_km, _ = satrec.sgp4(satrec.jdsatepoch, day_fraction)
         assert error == 0
-        obstime = Time(jd, format="jd", scale="ut1")
+        obstime = Time(jd, format="jd", scale="utc")
         sat_itrs = TEME(
             CartesianRepresentation(np.array(teme_km) * u.km), obstime=obstime
         ).transform_to(ITRS(obstime=obstime))
@@ -225,13 +225,13 @@ def test_skyfield_strategy_matches_astropy_reference():
             sat_itrs.transform_to(GCRS(obstime=obstime)).cartesian.xyz.to(u.km).value
         )
         got_gcrs = np.array(position.satellite_gcrs)
-        assert abs(np.linalg.norm(got_gcrs) - np.linalg.norm(ref_gcrs)) < 0.05
+        assert np.linalg.norm(got_gcrs - ref_gcrs) < 0.001
         cos_dir = np.dot(got_gcrs, ref_gcrs) / (
             np.linalg.norm(got_gcrs) * np.linalg.norm(ref_gcrs)
         )
-        assert np.degrees(np.arccos(np.clip(cos_dir, -1.0, 1.0))) * 3600.0 < 90.0
+        assert np.degrees(np.arccos(np.clip(cos_dir, -1.0, 1.0))) * 3600.0 < 0.1
 
-        # Topocentric RA/Dec (the endpoint's headline output): coarse.
+        # Topocentric RA/Dec (the endpoint's headline output).
         topocentric = ITRS(
             sat_itrs.cartesian - location.get_itrs(obstime).cartesian, obstime=obstime
         ).transform_to(GCRS(obstime=obstime))
@@ -239,7 +239,7 @@ def test_skyfield_strategy_matches_astropy_reference():
             separation_arcsec(
                 position.ra, position.dec, topocentric.ra.deg, topocentric.dec.deg
             )
-            < 360.0
+            < 0.1
         )
 
 
@@ -284,8 +284,10 @@ def test_process_satellite_batch():
     )
     result = process_satellite_batch(args)
 
-    assert result[0][0]["ra"] == pytest.approx(23.95167273, rel=1e-9)
-    assert result[0][0]["dec"] == pytest.approx(75.60577991, rel=1e-9)
+    # IERS EOP and polar motion (previously Skyfield's bundled UT1-UTC and no
+    # polar motion); agrees with an astropy reference to < 2 mas.
+    assert result[0][0]["ra"] == pytest.approx(23.951050155562143, rel=1e-9)
+    assert result[0][0]["dec"] == pytest.approx(75.60607084267691, rel=1e-9)
 
     illuminated_only = True
     args = (
@@ -302,8 +304,10 @@ def test_process_satellite_batch():
     )
     result = process_satellite_batch(args)
 
-    assert result[0][0]["ra"] == pytest.approx(23.95167273, rel=1e-9)
-    assert result[0][0]["dec"] == pytest.approx(75.60577991, rel=1e-9)
+    # IERS EOP and polar motion (previously Skyfield's bundled UT1-UTC and no
+    # polar motion); agrees with an astropy reference to < 2 mas.
+    assert result[0][0]["ra"] == pytest.approx(23.951050155562143, rel=1e-9)
+    assert result[0][0]["dec"] == pytest.approx(75.60607084267691, rel=1e-9)
 
 
 def test_process_satellite_batch_illuminated_only_filters_results(mocker):
@@ -465,7 +469,7 @@ def test_batch_executor_serializer_per_batch(mocker):
     assert mock_executor.call_args[0][0] == [["serialized_2"], ["serialized_1"]]
 
 
-def test_skyfield_propagation_strategy():
+def test_standard_propagation_strategy():
     julian_date = 2459000.5
     tle_line_1 = "1 25544U 98067A   20333.54791667  .00016717  00000-0  10270-3 0  9000"
     tle_line_2 = "2 25544  51.6442  21.4611 0001363  85.7861  74.4771 15.49180547  1000"
@@ -473,7 +477,7 @@ def test_skyfield_propagation_strategy():
     longitude = -118.2437
     elevation = 100
 
-    strategy = SkyfieldPropagationStrategy()
+    strategy = StandardPropagationStrategy()
     result = strategy.propagate(
         julian_dates=[julian_date],
         orbital_data=_tle_from_lines(tle_line_1, tle_line_2),
@@ -482,29 +486,32 @@ def test_skyfield_propagation_strategy():
         elevation=elevation,
     )
 
-    assert result[0].ra == pytest.approx(234.01865005681205, rel=1e-9)
-    assert result[0].dec == pytest.approx(-51.424189307650366, rel=1e-9)
-    assert result[0].alt == pytest.approx(-34.06892428236129, rel=1e-9)
-    assert result[0].az == pytest.approx(133.08510694319676, rel=1e-9)
-    assert result[0].ddec == pytest.approx(0.052750501583968656, rel=1e-9)
-    assert result[0].ddistance == pytest.approx(-0.9569424023839184, rel=1e-9)
-    assert result[0].distance == pytest.approx(7847.70289113159, rel=1e-9)
-    assert result[0].dracosdec == pytest.approx(0.009594649342782794, rel=1e-9)
+    # IERS EOP with polar motion, DE440 Sun with light time and analytic rates.
+    # Every field agrees with an independent astropy pipeline (same IERS EOP,
+    # DE440) to < 0.3 mas in angle, < 1 cm in position, < 1e-7 deg/s in rate.
+    assert result[0].ra == pytest.approx(234.0185694298103, rel=1e-9)
+    assert result[0].dec == pytest.approx(-51.424206293622696, rel=1e-9)
+    assert result[0].alt == pytest.approx(-34.06897843478332, rel=1e-9)
+    assert result[0].az == pytest.approx(133.08518848601182, rel=1e-9)
+    assert result[0].ddec == pytest.approx(0.052750695259781384, rel=1e-9)
+    assert result[0].ddistance == pytest.approx(-0.9569436806499433, rel=1e-9)
+    assert result[0].distance == pytest.approx(7847.711998991011, rel=1e-9)
+    assert result[0].dracosdec == pytest.approx(0.00959474805584528, rel=1e-9)
     assert result[0].illuminated is False
     assert result[0].julian_date == 2459000.5
     assert result[0].observer_gcrs == pytest.approx(
-        [-3425.160358112812, 4025.640233578061, 3558.0063252620484], rel=1e-9
+        [-3425.1525349541894, 4025.639277992175, 3558.014937486699], rel=1e-9
     )
-    assert result[0].phase_angle == pytest.approx(31.472683052741548, rel=1e-9)
-    assert result[0].sat_altitude_km == pytest.approx(432.19358087422665, rel=1e-9)
-    assert result[0].solar_elevation_deg == pytest.approx(34.48609291068308, rel=1e-9)
-    assert result[0].solar_azimuth_deg == pytest.approx(274.7653770807215, rel=1e-9)
+    assert result[0].phase_angle == pytest.approx(31.472719811933757, rel=1e-9)
+    assert result[0].sat_altitude_km == pytest.approx(432.19361396959175, rel=1e-9)
+    assert result[0].solar_elevation_deg == pytest.approx(34.48614649685151, rel=1e-9)
+    assert result[0].solar_azimuth_deg == pytest.approx(274.76538776253125, rel=1e-9)
     assert result[0].satellite_gcrs == pytest.approx(
-        [-6300.1587196871105, 65.83457279009582, -2577.2006164157906], rel=1e-9
+        [-6300.158736834545, 65.83453910153851, -2577.2005752818804], rel=1e-9
     )
 
 
-def test_skyfield_propagation_strategy_error():
+def test_standard_propagation_strategy_error():
     julian_date = 2459000.5
     # Valid TLE line length/format, but eccentricity > 1 makes propagation unstable.
     tle_line_1 = "1 25544U 98067A   20333.54791667  .00016717  00000-0  10270-3 0  9000"
@@ -513,7 +520,7 @@ def test_skyfield_propagation_strategy_error():
     longitude = 0
     elevation = 0
 
-    strategy = SkyfieldPropagationStrategy()
+    strategy = StandardPropagationStrategy()
     result = strategy.propagate(
         julian_dates=[julian_date],
         orbital_data=_tle_from_lines(tle_line_1, tle_line_2),
@@ -675,14 +682,16 @@ def test_ecef_to_itrs():
     np.testing.assert_almost_equal(result, expected_result, decimal=6)
 
     # with one non-zero coordinate
+    # WGS84 Earth-fixed coordinates are ITRS coordinates: no change (the old
+    # implementation divided x by 1 + f, a 21 km error at the equator)
     r_ecef = np.array([6378137.0, 0.0, 0.0])  # Earth's semi-major axis in meters
-    expected_result = np.array([6378137.0 / (1 + 1 / 298.257223563), 0.0, 0.0])
+    expected_result = np.array([6378137.0, 0.0, 0.0])
     result = coordinate_systems.ecef_to_itrs(r_ecef)
     np.testing.assert_almost_equal(result, expected_result, decimal=6)
 
     # with arbitrary coordinates
     r_ecef = np.array([1000.0, 2000.0, 3000.0])
-    expected_result = np.array([1000.0 / (1 + 1 / 298.257223563), 2000.0, 3000.0])
+    expected_result = np.array([1000.0, 2000.0, 3000.0])
     result = coordinate_systems.ecef_to_itrs(r_ecef)
     np.testing.assert_almost_equal(result, expected_result, decimal=6)
 
@@ -816,23 +825,21 @@ def test_az_el_to_ra_dec():
     lat = 40.0
     lon = -75.0
     jd = 2451545.0
-    expected_ra = 114.46864445153196
-    expected_dec = 52.23210340306717
+    # Reference: astropy ITRS -> GCRS of the same east-north-up direction
+    # (296.45002076, 52.23133721).  The old value (114.47) put this
+    # north-east object west of the meridian.
+    expected_ra = 296.4500207601723
+    expected_dec = 52.23133720998691
 
     ra, dec = coordinate_systems.az_el_to_ra_dec(az, el, lat, lon, jd)
     assert np.isclose(ra, expected_ra, atol=1e-6)
     assert np.isclose(dec, expected_dec, atol=1e-6)
 
-    az = 0.0
-    el = 0.0
-    lat = 0.0
-    lon = 0.0
-    expected_ra = 190.46061837000005
-    expected_dec = 90.0
-
-    ra, dec = coordinate_systems.az_el_to_ra_dec(az, el, lat, lon, jd)
-    assert np.isclose(ra, expected_ra, atol=1e-6)
-    assert np.isclose(dec, expected_dec, atol=1e-6)
+    # Due north on the horizon from the equator: the celestial pole (RA is
+    # undefined there); within 0.01 deg because of precession since J2000 and
+    # polar motion
+    ra, dec = coordinate_systems.az_el_to_ra_dec(0.0, 0.0, 0.0, 0.0, jd)
+    assert abs(dec - 90.0) < 0.01
 
     az = None
     with pytest.raises(TypeError):

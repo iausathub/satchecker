@@ -2,14 +2,14 @@
 import numpy as np
 import pytest
 from astropy.time import Time
-from skyfield.api import load, wgs84
 
+from api.astro import Epoch, SGP4Satellite, Site, observe
 from api.services.validation_service import parse_tle
 from api.utils import coordinate_systems
 from api.utils.propagation_strategies import (
     FOVPropagationStrategy,
     PropagationInfo,
-    SkyfieldPropagationStrategy,
+    StandardPropagationStrategy,
     satellite_position,
 )
 from api.utils.time_utils import calculate_lst, jd_to_gst
@@ -100,12 +100,15 @@ def test_benchmark_tle_to_icrf_state(benchmark, sample_tle, sample_julian_date):
 def test_benchmark_skyfield_propagation(
     benchmark, sample_orbital_data, sample_location, sample_julian_date
 ):
-    """Benchmark the Skyfield propagation strategy."""
+    """Benchmark the standard propagation strategy.
+
+    The name is kept from the Skyfield era so results compare with old runs.
+    """
     latitude, longitude, elevation = sample_location
 
     def setup_and_propagate():
         propagation_info = PropagationInfo(
-            SkyfieldPropagationStrategy(),
+            StandardPropagationStrategy(),
             [sample_julian_date],
             latitude,
             longitude,
@@ -188,38 +191,31 @@ def test_benchmark_full_satellite_position_calculation(
     tle_line_1, tle_line_2 = sample_tle
     latitude, longitude, elevation = sample_location
 
-    ts = load.timescale()
-    t = ts.ut1_jd(sample_julian_date)
-
     def calculate_full_position():
-        from skyfield.api import EarthSatellite
+        satellite = SGP4Satellite.from_tle(tle_line_1, tle_line_2)
+        site = Site(latitude, longitude, elevation)
+        epoch = Epoch.from_jd(np.array([sample_julian_date]), "ut1")
+        obs = observe(satellite, site, epoch)
 
-        satellite = EarthSatellite(tle_line_1, tle_line_2, ts=ts)
-        curr_pos = wgs84.latlon(latitude, longitude, elevation)
+        ra, dec = obs.radec
+        alt, az = obs.alt_az
+        distance = obs.range_km
+        sat_gcrs = obs.sat_gcrs[0]
+        obs_gcrs = obs.obs_gcrs[0]
 
-        difference = satellite - curr_pos
-        topocentric = difference.at(t)
-
-        ra, dec, distance = topocentric.radec()
-        alt, az, _ = topocentric.altaz()
-
-        sat_gcrs = satellite.at(t).position.km
-        obs_gcrs = curr_pos.at(t).position.km
-
-        topocentricn = topocentric.position.km / np.linalg.norm(topocentric.position.km)
         phase_angle = coordinate_systems.get_phase_angle(
-            topocentricn, sat_gcrs, sample_julian_date
+            obs.unit_vector[0], sat_gcrs, sample_julian_date
         )
         illuminated = coordinate_systems.is_illuminated(sat_gcrs, sample_julian_date)
 
         return satellite_position(
-            ra._degrees,
-            dec.degrees,
+            ra[0],
+            dec[0],
             0.0,  # dracosdec - dummy value for benchmark
             0.0,  # ddec - dummy value for benchmark
-            alt._degrees,
-            az._degrees,
-            distance.km,
+            alt[0],
+            az[0],
+            distance[0],
             0.0,  # ddistance - dummy value for benchmark
             phase_angle,
             0.0,  # sat_altitude_km - dummy value for benchmark

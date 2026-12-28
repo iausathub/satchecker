@@ -325,3 +325,17 @@ def test_omm_with_non_utc_time_system_is_refused():
     with pytest.raises(ValueError, match="TIME_SYSTEM"):
         SGP4Satellite.from_omm(dict(fields, TIME_SYSTEM="TAI"))
 
+
+def test_operator_ephemeris_must_be_labelled_utc():
+    from pathlib import Path
+
+    from data.ephemeris_utils import parse_ephemeris_file
+
+    path = Path(__file__).parents[1] / "fixtures" / "sample_starlink_ephemeris.txt"
+    text = path.read_text()
+    name = "MEME_57851_STARLINK-30405_1490204_Operational_1432778700_UNCLASSIFIED.txt"
+    assert len(parse_ephemeris_file(text, name)["timestamps"]) > 0
+    with pytest.raises(ValueError, match="not labelled UTC"):
+        parse_ephemeris_file(
+            text.replace(" UTC ephemeris_stop", " TAI ephemeris_stop"), name
+        )

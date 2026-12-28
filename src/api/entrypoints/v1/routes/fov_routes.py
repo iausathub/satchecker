@@ -102,6 +102,13 @@ def get_satellite_passes():
         required: false
         description: Mid-observation time in Julian date (either this or start_time_jd must be provided)
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: group_by
         in: query
         type: string
@@ -549,6 +556,13 @@ def get_all_satellites_above_horizon():
         required: true
         description: Time at which to check for satellites above horizon in Julian date format
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: min_altitude
         in: query
         type: number
@@ -703,6 +717,13 @@ def get_all_satellites_above_horizon_range():
         required: true
         description: Start time of the observation period in Julian date
         example: 2459000.5
+      - name: time_scale
+        in: query
+        type: string
+        required: false
+        enum: [ut1, utc, tt, tai, tdb]
+        description: Time scale of the input Julian date(s) (default ut1, as in earlier versions; use utc for FITS DATE-OBS times)
+        example: utc
       - name: duration
         in: query
         type: number

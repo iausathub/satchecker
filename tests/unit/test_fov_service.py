@@ -8,7 +8,6 @@ import pytest
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from sgp4.api import Satrec
-from skyfield.api import EarthSatellite, load
 from tests.conftest import (
     FakeEphemerisRepository,
     FakeOrbitalElementsRepository,
@@ -23,6 +22,7 @@ from tests.factories.tdm_prediction_factory import (
 )
 from tests.factories.tle_factory import TLEFactory
 
+from api.astro.timescales import utc_jd_to_datetime
 from api.services import fov_service
 from api.services.fov_service import (
     _calculate_performance_metrics,
@@ -117,7 +117,10 @@ def test_satellite_in_fov(test_location, test_time):
     assert result["data"][0]["julian_date"] is not None
     assert result["data"][0]["name"] == "FENGYUN 1C DEB"
     assert result["data"][0]["orbital_data_epoch"] is not None
-    assert result["data"][0]["ra"] == pytest.approx(21.23511431, rel=1e-9)
+    # test_time is a UTC Time and is now read as UTC (it used to be read as
+    # UT1); the value agrees with an astropy TEME->ITRS->GCRS reference using
+    # the same IERS EOP to < 1 mas.
+    assert result["data"][0]["ra"] == pytest.approx(21.25195849, rel=1e-9)
     assert result["data"][0]["dec"] is not None
     with pytest.raises(KeyError):
         assert result["data"][0]["orbital_data"]
@@ -261,7 +264,8 @@ def test_satellite_in_fov_orbital_elements_after_cutoff(test_location):
     # FOV geometry), so this is a different value -- it's here to confirm the
     # orbital-elements path produces a real, stable propagated position.
     first_position = result["data"]["satellites"][satellite_key]["positions"][0]
-    assert first_position["ra"] == pytest.approx(353.73939585, rel=1e-9)
+    # UTC request time read as UTC (previously as UT1); see test_satellite_in_fov
+    assert first_position["ra"] == pytest.approx(353.73880298, rel=1e-9)
 
 
 def test_satellite_in_fov_orbital_elements_include_orbital_data(test_location):
@@ -441,8 +445,8 @@ def test_tle_and_orbital_elements_propagation_match(test_location, test_time):
     """
     tle_line1 = "1 31746U 99025CEV 24275.73908890  .00035853  00000-0  86550-2 0  9990"  # noqa: E501
     tle_line2 = "2 31746  98.5847  13.2387 0030132 143.9377 216.3858 14.52723026906685"  # noqa: E501
-    ts = load.timescale()
-    tle_epoch = EarthSatellite(tle_line1, tle_line2, ts=ts).epoch.utc_datetime()
+    satrec = Satrec.twoline2rv(tle_line1, tle_line2)
+    tle_epoch = utc_jd_to_datetime(satrec.jdsatepoch, satrec.jdsatepochF)
 
     satellite = SatelliteFactory(
         sat_name="FENGYUN 1C DEB",
@@ -592,7 +596,7 @@ def test_get_satellite_passes_in_fov_async_orbital_elements_after_cutoff(test_lo
 
     positions = satellites[satellite_key]["positions"]
     assert len(positions) == 30
-    assert positions[0]["ra"] == pytest.approx(353.73939585, rel=1e-9)
+    assert positions[0]["ra"] == pytest.approx(353.73880298, rel=1e-9)
     assert all(p["orbital_data_source"] == "omm" for p in positions)
 
 
@@ -1002,8 +1006,8 @@ def test_tle_and_orbital_elements_above_horizon_match(test_location, test_time):
     """
     tle_line1 = "1 31746U 99025CEV 24275.73908890  .00035853  00000-0  86550-2 0  9990"  # noqa: E501
     tle_line2 = "2 31746  98.5847  13.2387 0030132 143.9377 216.3858 14.52723026906685"  # noqa: E501
-    ts = load.timescale()
-    tle_epoch = EarthSatellite(tle_line1, tle_line2, ts=ts).epoch.utc_datetime()
+    satrec = Satrec.twoline2rv(tle_line1, tle_line2)
+    tle_epoch = utc_jd_to_datetime(satrec.jdsatepoch, satrec.jdsatepochF)
 
     satellite = SatelliteFactory(
         sat_name="FENGYUN 1C DEB",

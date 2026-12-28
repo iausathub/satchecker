@@ -8,9 +8,9 @@ from typing import Any
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from astropy.time import Time
 
 from api.domain.models.interpolable_ephemeris import InterpolableEphemeris
+from api.utils.time_utils import utc_datetime
 
 
 def position_data_to_json(
@@ -24,9 +24,10 @@ def position_data_to_json(
     api_source,
     api_version,
     precision_angles=8,
-    precision_date=8,
+    precision_date=10,
     precision_range=6,
     precision_velocity=12,
+    time_system=None,
 ):
     """
     Convert API output to JSON format
@@ -54,11 +55,14 @@ def position_data_to_json(
     precision_angles: int, optional
         Number of digits for angles to be rounded to (default: 8)
     precision_date: int, optional
-        Number of digits for Julian Date to be rounded to (default: 8)
+        Number of digits for Julian Date to be rounded to (default: 10)
     precision_range: int, optional
         Number of digits for range to be rounded to (default: 6)
     precision_velocity: int, optional
         Number of digits for velocity to be rounded to (default: 12)
+    time_system: dict, optional
+        Time scale and Earth-orientation summary
+        (:func:`api.astro.eop.time_system_info`), reported as ``time_system``
 
     Returns
     -------
@@ -164,13 +168,16 @@ def position_data_to_json(
             ]
         )
 
-    return {
+    output = {
         "count": len(results),
         "fields": fields,
         "data": data,
         "source": api_source,
         "version": api_version,
     }
+    if time_system is not None:
+        output["time_system"] = time_system
+    return output
 
 
 def fov_data_to_json(
@@ -181,7 +188,8 @@ def fov_data_to_json(
     api_version: str,
     group_by: str,
     precision_angles=8,
-    precision_date=8,
+    precision_date=10,
+    time_scale: str = "ut1",
 ) -> dict[str, Any]:
     """Convert FOV results to JSON format with optional grouping by satellite.
 
@@ -193,12 +201,22 @@ def fov_data_to_json(
         api_version: Version of the API
         group_by: Grouping strategy ('satellite' or 'time', time by default)
         precision_angles: Decimal precision for angle values
-        precision_date: Decimal precision for dates
+        precision_date: Decimal precision for dates (10 decimals = 8.6 us;
+            8, as before, rounded the returned dates by up to 0.43 ms)
+        time_scale: Scale of the ``julian_date`` values, for entries that
+            carry no ``date_time`` of their own
 
     Returns:
         dict: Formatted results either grouped by satellite or chronologically
     """
     my_round = np.round
+
+    # The time-scale / EOP summary travels with the performance metrics
+    # through the Celery chain; it is reported at the top level.
+    time_system = None
+    if isinstance(performance_metrics, dict) and "time_system" in performance_metrics:
+        performance_metrics = dict(performance_metrics)  # do not alter the caller's
+        time_system = performance_metrics.pop("time_system")
 
     # Round all results first
     for result in results:
@@ -219,10 +237,9 @@ def fov_data_to_json(
             ]:
                 result[field] = my_round(value, precision_angles)
             elif field == "julian_date":
+                utc = result.get("date_time") or utc_datetime(value, time_scale)
+                result["date_time"] = format_date(utc)
                 result[field] = my_round(value, precision_date)
-                result["date_time"] = format_date(
-                    Time(value, format="jd").to_datetime()
-                )
     formatted_results: dict[str, Any]
 
     if group_by == "satellite":
@@ -281,6 +298,8 @@ def fov_data_to_json(
             "source": api_source,
             "version": api_version,
         }
+        if time_system is not None:
+            formatted_results["time_system"] = time_system
     else:
         sorted_results = sorted(results, key=lambda x: x.get("julian_date", 0))
 
@@ -291,16 +310,20 @@ def fov_data_to_json(
             "source": api_source,
             "version": api_version,
         }
+        if time_system is not None:
+            formatted_results["time_system"] = time_system
 
     return formatted_results
 
 
-def format_date(date):
+def format_date(date, fractional: bool = False):
     """
     Format a datetime object into a standardized string format.
 
     Args:
         date: A datetime object to format, or None
+        fractional: Keep microseconds ('YYYY-MM-DD HH:MM:SS.ffffff TZ'); use
+            this for element-set epochs, which are not whole seconds.
 
     Returns:
         A formatted date string in the format 'YYYY-MM-DD HH:MM:SS TZ' if date is
@@ -319,7 +342,8 @@ def format_date(date):
     if date.tzinfo is None:
         date = date.replace(tzinfo=timezone.utc)
 
-    formatted_date = date.strftime("%Y-%m-%d %H:%M:%S %Z")
+    pattern = "%Y-%m-%d %H:%M:%S.%f %Z" if fractional else "%Y-%m-%d %H:%M:%S %Z"
+    formatted_date = date.strftime(pattern)
 
     return formatted_date
 
