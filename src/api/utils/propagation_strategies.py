@@ -247,9 +247,10 @@ class StandardPropagationStrategy(BasePropagationStrategy):
         ra, dec = obs.radec
         dracosdec, ddec = obs.radec_rates
         alt, az = obs.alt_az
-        sun_geo = bodies.sun_position(epoch)
-        # Topocentric Sun: the 21 ms light-time difference across the Earth
-        # moves the Sun by < 0.001 arcsec, so the geocentric light time is used
+        sun_geo = bodies.apparent_sun(epoch)
+        # Apparent Sun (light time + annual aberration).  For the topocentric
+        # Sun the geocentric light time is used: the 21 ms difference across
+        # the Earth moves it by < 0.001 arcsec.
         sun_itrs = obs.rotation.to_itrs(sun_geo - obs.obs_gcrs)
         solar_alt, solar_az, _ = site.alt_az_range(sun_itrs)
         phase = phase_angles(obs.unit_vector, obs.sat_gcrs, sun_geo)

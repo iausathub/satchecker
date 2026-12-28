@@ -13,7 +13,10 @@ rest of SatChecker calls, with their old names and signatures:
   ambiguity.
 
 Illumination uses a cylindrical Earth shadow of radius 6370 km (no penumbra),
-as before; the Sun now comes from DE440 with light time.
+as before.  The Sun now comes from DE440 as its apparent geocentric direction
+(light time and annual aberration, ``api.astro.bodies.apparent_sun``): in the
+geocentric frame the shadow axis follows the sunlight as it arrives, which is
+~20.8 arcsec from the geometric direction used before.
 """
 
 import functools
@@ -294,7 +297,7 @@ def phase_angles(
 
 @functools.lru_cache(maxsize=4096)
 def _sun_at(jd: float, time_scale: str) -> np.ndarray:
-    sun: np.ndarray = bodies.sun_position(as_epoch(jd, time_scale))[0]
+    sun: np.ndarray = bodies.apparent_sun(as_epoch(jd, time_scale))[0]
     sun.setflags(write=False)  # shared by every caller of the cache
     return sun
 
@@ -373,7 +376,7 @@ def is_illuminated_vectorized(
     if len(sat_gcrs_list) != len(julian_dates):
         raise ValueError("sat_gcrs_list and julian_dates must have the same length")
     sat = np.asarray(sat_gcrs_list, dtype=float)
-    sun = bodies.sun_position(as_epoch(np.asarray(julian_dates, float), time_scale))
+    sun = bodies.apparent_sun(as_epoch(np.asarray(julian_dates, float), time_scale))
     sunlit: list[bool] = shadow_mask(sat, sun).tolist()
     return sunlit
 
@@ -385,7 +388,7 @@ def compute_earthsun_norms(julian_dates, time_scale: str = "ut1") -> np.ndarray:
         if isinstance(julian_dates, Epoch)
         else as_epoch(np.asarray(julian_dates, float), time_scale)
     )
-    sun = bodies.sun_position(epoch)
+    sun = bodies.apparent_sun(epoch)
     unit: np.ndarray = sun / np.linalg.norm(sun, axis=-1, keepdims=True)
     return unit
 

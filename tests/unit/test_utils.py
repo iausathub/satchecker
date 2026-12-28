@@ -486,9 +486,12 @@ def test_standard_propagation_strategy():
         elevation=elevation,
     )
 
-    # IERS EOP with polar motion, DE440 Sun with light time and analytic rates.
-    # Every field agrees with an independent astropy pipeline (same IERS EOP,
-    # DE440) to < 0.3 mas in angle, < 1 cm in position, < 1e-7 deg/s in rate.
+    # IERS EOP with polar motion, apparent DE440 Sun (light time + annual
+    # aberration) and analytic rates.  Every field agrees with an independent
+    # astropy pipeline (same IERS EOP) to < 0.3 mas in angle, < 1 cm in
+    # position, < 1e-7 deg/s in rate; phase angle 0.004 arcsec from astropy's
+    # apparent Sun; solar elevation/azimuth 0.17/0.02 arcsec from astropy's
+    # AltAz (the difference is diurnal aberration, which is not applied).
     assert result[0].ra == pytest.approx(234.0185694298103, rel=1e-9)
     assert result[0].dec == pytest.approx(-51.424206293622696, rel=1e-9)
     assert result[0].alt == pytest.approx(-34.06897843478332, rel=1e-9)
@@ -502,10 +505,10 @@ def test_standard_propagation_strategy():
     assert result[0].observer_gcrs == pytest.approx(
         [-3425.1525349541894, 4025.639277992175, 3558.014937486699], rel=1e-9
     )
-    assert result[0].phase_angle == pytest.approx(31.472719811933757, rel=1e-9)
+    assert result[0].phase_angle == pytest.approx(31.471907236789576, rel=1e-9)
     assert result[0].sat_altitude_km == pytest.approx(432.19361396959175, rel=1e-9)
-    assert result[0].solar_elevation_deg == pytest.approx(34.48614649685151, rel=1e-9)
-    assert result[0].solar_azimuth_deg == pytest.approx(274.76538776253125, rel=1e-9)
+    assert result[0].solar_elevation_deg == pytest.approx(34.48083097754826, rel=1e-9)
+    assert result[0].solar_azimuth_deg == pytest.approx(274.7675675774133, rel=1e-9)
     assert result[0].satellite_gcrs == pytest.approx(
         [-6300.158736834545, 65.83453910153851, -2577.2005752818804], rel=1e-9
     )

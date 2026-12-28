@@ -121,7 +121,7 @@ def test_cip_interpolation_matches_series():
     xi, yi, si = frames.cip_xys(epoch)
     xd, yd, sd = frames.cip_xys_series(epoch.tt_centuries)
     for a, b in ((xi, xd), (yi, yd), (si, sd)):
-        assert np.max(np.abs(a - b)) < 0.5 * UAS
+        assert np.max(np.abs(a - b)) < 0.005 * UAS  # measured 0.0009 uas
 
 
 def test_rotations_match_sofa():
@@ -339,3 +339,36 @@ def test_operator_ephemeris_must_be_labelled_utc():
         parse_ephemeris_file(
             text.replace(" UTC ephemeris_stop", " TAI ephemeris_stop"), name
         )
+
+
+def _angle(a, b):
+    """Angle [rad] between vectors, accurate for tiny angles."""
+    return np.arctan2(np.linalg.norm(np.cross(a, b)), a @ b)
+
+
+def test_apparent_sun_matches_erfa_aberration_and_astropy():
+    epoch = Epoch.from_jd(2461402.5 + np.linspace(0, 365, 7), "utc")
+    app = bodies.apparent_sun(epoch)
+    geo = bodies.sun_position(epoch)  # light time only
+    _, v_earth = bodies.earth_barycentric(epoch)
+    c = 299792.458
+    for k in range(len(epoch)):
+        n = geo[k] / np.linalg.norm(geo[k])
+        beta = v_earth[k] / c
+        ref = erfa.ab(n, beta, 1.0, np.sqrt(1 - beta @ beta))
+        got = app[k] / np.linalg.norm(app[k])
+        assert _angle(got, ref) < 1e-4 * ARCSEC  # first order vs erfa.ab
+        # light time alone moves the Sun < 0.02 arcsec; aberration ~20.5 arcsec
+        geometric = bodies.sun_position(epoch[k : k + 1], light_time=False)[0]
+        g = geometric / np.linalg.norm(geometric)
+        assert _angle(g, n) < 0.02 * ARCSEC
+        assert 19.5 * ARCSEC < _angle(g, got) < 21.0 * ARCSEC
+    coords = pytest.importorskip("astropy.coordinates")
+    from astropy.time import Time
+
+    t = Time(epoch.jd("utc"), format="jd", scale="utc")
+    sun = coords.get_sun(t).cartesian.xyz.value.T
+    for k in range(len(epoch)):
+        a = sun[k] / np.linalg.norm(sun[k])
+        b = app[k] / np.linalg.norm(app[k])
+        assert _angle(a, b) < 0.1 * ARCSEC
