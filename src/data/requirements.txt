@@ -7,7 +7,6 @@ astropy-iers-data==0.2025.5.12.0.38.29
 numpy==1.26.4
 requests==2.33.0
 psycopg2-binary==2.9.7
-skyfield==1.46
 pandas==2.2.3
 pyarrow==24.0.0
 beautifulsoup4==4.12.2

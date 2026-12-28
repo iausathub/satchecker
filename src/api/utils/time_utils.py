@@ -3,7 +3,13 @@ from typing import Any
 
 import numpy as np
 from astropy.time import Time
-from astropy.utils.iers import IERS_Auto
+
+from api.astro.timescales import Epoch
+
+
+def utc_datetime(jd: float, time_scale: str = "ut1") -> datetime:
+    """The UTC datetime of a Julian date given on ``time_scale``."""
+    return Epoch.from_jd(jd, time_scale).to_datetime()[0]
 
 
 def jd_to_mjd(jd: float) -> float:
@@ -13,10 +19,7 @@ def jd_to_mjd(jd: float) -> float:
 
 def get_ut1_utc(jd_utc: float) -> float:
     """
-    Get UT1-UTC value for a given JD using IERS (Bulletin A/B).
-
-    Uses Astropy's IERS_Auto table, which interpolates from the official
-    Earth orientation data (and auto-downloads if needed).
+    UT1-UTC [s] at a UTC Julian date, from the IERS EOP (``api.astro.eop``).
 
     Args:
         jd_utc (float): Julian Day in UTC
@@ -24,15 +27,17 @@ def get_ut1_utc(jd_utc: float) -> float:
     Returns:
         float: UT1-UTC in seconds
     """
-    iers = IERS_Auto.open()
-    # returns a Quantity in seconds
-    result = iers.ut1_utc(jd_utc, 0.0)
-    return float(result.to_value("s"))
+    epoch = Epoch.from_jd(jd_utc, "utc")
+    return float(epoch.eop.ut1_minus_utc(epoch)[0])
 
 
 def jd_to_gst(jd_utc: float, nutation: float) -> float:
     """
-    Convert Julian Day (UTC) to Greenwich Apparent Sidereal Time (GAST).
+    Greenwich apparent sidereal time [rad] from a UTC Julian date.
+
+    GMST (IAU 1982 expression, Aoki et al.) is evaluated at UT1 from the IERS
+    EOP, with TT for the century argument, and ``nutation`` -- the equation
+    of the equinoxes in degrees -- is added.
 
     Args:
         jd_utc (float): The Julian Day in UTC time scale.
@@ -41,40 +46,17 @@ def jd_to_gst(jd_utc: float, nutation: float) -> float:
     Returns:
         float: The GAST in radians.
     """
-    # Get UT1-UTC from Bulletin A
-    ut1_utc_seconds = get_ut1_utc(jd_utc)  # Lookup from bulletin
+    epoch = Epoch.from_jd(jd_utc, "utc")
+    jd_ut1 = float(epoch.jd("ut1")[0])
+    t = float(epoch.tt_centuries[0])
 
-    # Convert UTC to UT1 (for GMST calculation)
-    jd_ut1 = jd_utc + ut1_utc_seconds / 86400.0
-
-    # Convert UTC to TT (for the polynomial time parameter)
-    delta_t_utc_to_tt = 69.184  # TT - UTC (constant)
-    jd_tt = jd_utc + delta_t_utc_to_tt / 86400.0
-
-    # Julian centuries since J2000.0 (in TT)
-    t = (jd_tt - 2451545.0) / 36525.0
-
-    # GMST calculation uses UT1
     theta_gmst = (
         280.46061837
-        + 360.98564736629 * (jd_ut1 - 2451545.0)  # Use UT1
-        + 0.000387933 * t**2  # Higher order terms use TT
+        + 360.98564736629 * (jd_ut1 - 2451545.0)
+        + 0.000387933 * t**2
         - t**3 / 38710000.0
     )
-
-    # Wrap GMST to [0, 360) range
-    theta_gmst = theta_gmst % 360
-
-    # Calculate GAST
-    theta_gast = theta_gmst + nutation
-
-    # Wrap GAST to [0, 360) range
-    theta_gast = theta_gast % 360
-
-    # Convert to radians
-    theta_gast = np.deg2rad(theta_gast)
-
-    return float(theta_gast)
+    return float(np.deg2rad((theta_gmst + nutation) % 360))
 
 
 def calculate_lst(longitude: float, jd: float) -> float:

@@ -1,0 +1,1 @@
+Added a `time_scale` parameter (`utc`, `ut1`, `tt`, `tai`, `tdb`; default `ut1`, as before) to the ephemeris and FOV endpoints, and a `time_system` block in responses reporting the input time scale, the UT1-UTC used, the IERS EOP source and file date, whether values are predictions, and a warning when the EOP file is more than 30 days old.

@@ -1,7 +1,6 @@
 from datetime import datetime
 
-from skyfield.api import EarthSatellite, Timescale
-
+from api.astro.satellite import SGP4Satellite
 from api.domain.models.orbital_data import OrbitalData
 from api.domain.models.satellite import Satellite
 
@@ -52,8 +51,8 @@ class TLE(OrbitalData):
     def is_supplemental(self) -> bool:
         return self._is_supplemental
 
-    def to_earth_satellite(self, ts: Timescale) -> EarthSatellite:
-        return EarthSatellite(self.tle_line1, self.tle_line2, ts=ts)
+    def to_sgp4_satellite(self) -> SGP4Satellite:
+        return SGP4Satellite.from_tle(self.tle_line1, self.tle_line2)
 
     def get_satellite(self):
         return self.satellite

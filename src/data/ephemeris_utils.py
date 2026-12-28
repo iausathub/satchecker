@@ -290,6 +290,14 @@ def parse_ephemeris_file(file_content: str, filename: str) -> dict:
     if lines[3].strip() != "UVW":
         raise ValueError("Expected UVW frame specification")
 
+    # The operator files state their time system in the header times
+    # ("... UTC"); every timestamp below is read as UTC, so refuse a file that
+    # declares something else instead of shifting it silently.
+    for key in ("ephemeris_start", "ephemeris_stop"):
+        value = headers.get(key, "")
+        if value and not value.upper().endswith("UTC"):
+            raise ValueError(f"{key} {value!r} is not labelled UTC")
+
     # Extract satellite name from filename
     # Format: MEME_57851_STARLINK-30405_1490204_Operational_1432778700_UNCLASSIFIED
     satellite_name = None
@@ -359,14 +367,13 @@ def parse_ephemeris_file(file_content: str, filename: str) -> dict:
         hour = int(timestamp_str[7:9])
         minute = int(timestamp_str[9:11])
         second = int(timestamp_str[11:13])
-        # Handle decimal seconds
-        millisec = int(
-            float(timestamp_str[13:]) * 1000
-        )  # Convert decimal seconds to milliseconds
+        # Decimal seconds, kept to the microsecond (the previous code kept
+        # milliseconds only; current Starlink files carry three decimals).
+        microsec = round(float(timestamp_str[13:] or 0.0) * 1e6)
 
         timestamp = datetime(year, 1, 1, tzinfo=timezone.utc).replace(
-            hour=hour, minute=minute, second=second, microsecond=millisec * 1000
-        ) + timedelta(days=day_of_year - 1)
+            hour=hour, minute=minute, second=second
+        ) + timedelta(days=day_of_year - 1, microseconds=microsec)
 
         # Parse position and velocity
         pos = np.array([np.float64(x) for x in state_parts[1:4]])
