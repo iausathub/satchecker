@@ -114,10 +114,14 @@ def astropy_time_to_datetime_utc(time_obj: Time) -> datetime:
     Returns:
         datetime.datetime object with UTC timezone
     """
-    # Make sure the time object is in UTC scale before converting
-    # to datetime with timezone
     if time_obj.scale != "utc":
-        time_obj = time_obj.utc
+        # Epoch rather than time_obj.utc: astropy would read UT1-UTC from an IERS
+        # table of its own, and fail for recent dates if it cannot update it.
+        epoch = Epoch.from_jd(time_obj.jd1, time_obj.scale, time_obj.jd2)
+        try:
+            return epoch.to_datetime()[0]
+        except OverflowError as e:
+            raise ValueError(f"Julian date {time_obj.jd} is out of range") from e
 
     # Explicitly cast to datetime to satisfy the type checker
     dt: datetime = time_obj.to_datetime(timezone=timezone.utc)

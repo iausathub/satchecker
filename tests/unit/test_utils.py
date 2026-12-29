@@ -989,6 +989,31 @@ def test_ensure_datetime():
         time_utils.ensure_datetime(1.0)
 
 
+@pytest.mark.parametrize("scale", ["ut1", "utc", "tt", "tai", "tdb"])
+def test_astropy_time_to_datetime_utc_matches_astropy(scale):
+    time_obj = Time(2459000.75, format="jd", scale=scale)
+    result = time_utils.astropy_time_to_datetime_utc(time_obj)
+    expected = time_obj.utc.to_datetime(timezone=timezone.utc)
+    assert abs((result - expected).total_seconds()) < 1e-4
+
+
+def test_astropy_time_to_datetime_utc_out_of_range():
+    with pytest.raises(ValueError):
+        time_utils.astropy_time_to_datetime_utc(Time(1.0, format="jd", scale="ut1"))
+
+
+def test_astropy_time_to_datetime_utc_needs_no_astropy_iers_table(monkeypatch):
+    """A recent UT1 date must not depend on astropy updating its IERS table."""
+
+    def no_table(*args, **kwargs):
+        raise AssertionError("astropy's IERS table was used")
+
+    monkeypatch.setattr("astropy.utils.iers.earth_orientation_table.get", no_table)
+    time_obj = Time(2460959.317847, format="jd", scale="ut1")
+    result = time_utils.astropy_time_to_datetime_utc(time_obj)
+    assert result.date() == datetime(2025, 10, 10).date()
+
+
 def test_angular_separation():
     # Identical points -> zero separation.
     assert coordinate_systems.angular_separation(

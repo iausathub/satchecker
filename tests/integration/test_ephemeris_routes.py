@@ -260,3 +260,23 @@ def test_get_ephemeris_invalid_time_scale(client, session, services_available):
         "&julian_date=2459000.5&time_scale=gmt"
     )
     assert response.status_code == 400
+
+
+def test_get_ephemeris_without_astropy_iers_table(
+    client, session, services_available, monkeypatch
+):
+    """Requests must not fail when astropy cannot update its own IERS table."""
+
+    def no_table(*args, **kwargs):
+        raise AssertionError("astropy's IERS table was used")
+
+    monkeypatch.setattr("astropy.utils.iers.earth_orientation_table.get", no_table)
+    satellite = SatelliteFactory(sat_name="ISS")
+    tle = TLEFactory(satellite=satellite, epoch=datetime(2020, 5, 30))
+    SqlAlchemyTLERepository(session).add(tle)
+    session.commit()
+
+    response = client.get(
+        "/ephemeris/name/?name=ISS&latitude=0&longitude=0&elevation=0&julian_date=2459000.5"
+    )
+    assert response.status_code == 200

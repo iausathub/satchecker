@@ -310,7 +310,8 @@ Where the speed comes from:
 - **Data directory:** `SATCHECKER_ASTRO_DATA_DIR`, falling back to `SKYFIELD_DATA_DIR`, then the working directory. The API and Celery Dockerfiles download the four files into `/app/astro-data` at build time and set the variable. The data image copies `api/astro` and fetches the files on first use. At run time the files refresh themselves (EOP daily, leap seconds weekly). If a download fails, the existing file is kept, with a warning in the logs and in `time_system.warnings` once the file is older than 30 days.
 - **Disk:** DE440 is 114 MB, replacing DE430t (128 MB). DE440s (32 MB, 1849–2150) would also do if disk matters; change `datafiles.DE440`.
 - **Clients:** nothing breaks. Clients that send UTC times should add `time_scale=utc`. The response gains the `time_system` key.
-- **Changelog fragments:** `src/api/changes/+astro-replaces-skyfield.changed.md`, `+time-scale-parameter.feature.md`, `+astro-time-frame-fixes.bugfix.md`, `+remove-skyfield.removal.md`.
+- **Astropy's IERS table is not used.** Request times on UT1 are converted with `api.astro`, so the service does not depend on Astropy downloading a second copy of the EOP data.
+- **Changelog fragments:** `src/api/changes/+astro-replaces-skyfield.changed.md`, `+time-scale-parameter.feature.md`, `+astro-time-frame-fixes.bugfix.md`, `+eop-single-source.bugfix.md`, `+remove-skyfield.removal.md`.
 
 ---
 
