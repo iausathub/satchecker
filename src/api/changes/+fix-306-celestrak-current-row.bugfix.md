@@ -1,0 +1,1 @@
+Fixed Celestrak ingestion demoting the current Space-Track satellite row without re-promoting one, which could leave a satellite with no current row (issue #306). Only Space-Track now demotes peer rows; Celestrak claims the current designation only as a fallback when no row holds it.

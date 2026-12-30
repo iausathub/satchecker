@@ -136,6 +136,99 @@ def _synthetic_omm_record(norad_id, **overrides):
     return record
 
 
+def _ingest(connection, cursor, records, source):
+    response = Mock()
+    response.json.return_value = records
+    add_orbital_data_list_to_db(
+        response,
+        "test",
+        cursor,
+        connection,
+        "false",
+        source,
+        True,
+    )
+
+
+def _current_sat_names(session, norad_id):
+    return {
+        row[0]
+        for row in session.execute(
+            text(
+                "SELECT sat_name FROM satellites "
+                "WHERE sat_number = :norad_id AND has_current_sat_number"
+            ),
+            {"norad_id": norad_id},
+        )
+    }
+
+
+def test_celestrak_run_does_not_leave_satellite_without_a_current_row(
+    session, services_available, pg_connection
+):
+    """
+    Regression test for issue #306. When Celestrak names an object differently
+    from Space-Track, the two feeds create separate satellites rows sharing a
+    sat_number. A Celestrak run must not demote the current Space-Track row
+    without re-promoting anything, which would leave the satellite with no
+    current row.
+    """
+    connection, cursor = pg_connection
+    norad_id = 48274
+
+    # Space-Track's gp feed is OMM and carries CCSDS_OMM_VERS; without it the
+    # record is treated as a plain TLE and skipped for missing TLE lines.
+    spacetrack = _synthetic_omm_record(
+        norad_id, OBJECT_NAME="STARLINK-SPACETRACK", CCSDS_OMM_VERS="3.0"
+    )
+    celestrak = _synthetic_omm_record(norad_id, OBJECT_NAME="STARLINK-CELESTRAK")
+
+    _ingest(connection, cursor, [spacetrack], "spacetrack")
+    session.expire_all()
+    assert _current_sat_names(session, norad_id) == {"STARLINK-SPACETRACK"}
+
+    # A Celestrak run must not strip the current flag from the Space-Track row.
+    _ingest(connection, cursor, [celestrak], "celestrak")
+    session.expire_all()
+    assert (
+        session.execute(
+            text("SELECT COUNT(*) FROM satellites WHERE sat_number = :n"),
+            {"n": norad_id},
+        ).scalar()
+        == 2
+    )
+    assert _current_sat_names(session, norad_id) == {"STARLINK-SPACETRACK"}
+
+    # It must stay stable across repeated alternating runs.
+    for _ in range(3):
+        _ingest(connection, cursor, [celestrak], "celestrak")
+        _ingest(connection, cursor, [spacetrack], "spacetrack")
+    session.expire_all()
+    assert _current_sat_names(session, norad_id) == {"STARLINK-SPACETRACK"}
+
+
+def test_celestrak_only_object_still_gets_a_current_row(
+    session, services_available, pg_connection
+):
+    """
+    An object that only ever appears in Celestrak (never Space-Track) must
+    still end up with a current row, via the fallback promotion.
+    """
+    connection, cursor = pg_connection
+    norad_id = 48275
+
+    celestrak = _synthetic_omm_record(norad_id, OBJECT_NAME="CELESTRAK-ONLY")
+
+    _ingest(connection, cursor, [celestrak], "celestrak")
+    session.expire_all()
+    assert _current_sat_names(session, norad_id) == {"CELESTRAK-ONLY"}
+
+    # A second Celestrak run keeps exactly one current row.
+    _ingest(connection, cursor, [celestrak], "celestrak")
+    session.expire_all()
+    assert _current_sat_names(session, norad_id) == {"CELESTRAK-ONLY"}
+
+
 def test_celestrak_ingest_skips_bad_records_without_losing_good_ones(
     session, services_available, pg_connection
 ):

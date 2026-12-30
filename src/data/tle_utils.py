@@ -124,7 +124,7 @@ def insert_record(
     elif isinstance(epoch, str):
         epoch = datetime.datetime.fromisoformat(epoch.replace("Z", "+00:00"))
     elif isinstance(epoch, datetime.datetime) and epoch.tzinfo is None:
-        epoch = epoch.replace(tzinfo=datetime.timezone.utc)
+        epoch = epoch.replace(tzinfo=datetime.UTC)
     if sat_number is None:
         if satellite is not None:
             sat_number = int(satellite.model.satnum)
@@ -135,7 +135,7 @@ def insert_record(
     else:
         sat_number = int(sat_number)
 
-    current_date_time = datetime.datetime.now(datetime.timezone.utc)
+    current_date_time = datetime.datetime.now(datetime.UTC)
 
     # A temporary-id row must never claim the current designation when the real
     # (valid) id already owns this object. This handles the out-of-order case
@@ -148,6 +148,21 @@ def insert_record(
             "WHERE object_id = %s AND sat_number <= %s AND has_current_sat_number "
             "LIMIT 1",
             (object_id, MAX_VALID_NORAD),
+        )
+        if cursor.fetchone() is not None:
+            effective_current = False
+
+    # Celestrak may name an object differently from Space-Track, producing a
+    # second satellites row for the same sat_number. Space-Track is the
+    # authority for the current designation, so a new non-Space-Track row must
+    # not insert itself as current while another row already holds it; that
+    # would leave two rows current at once. It still claims the
+    # current designation as a fallback below when no row holds it.
+    if effective_current and source != "spacetrack":
+        cursor.execute(
+            "SELECT 1 FROM satellites "
+            "WHERE sat_number = %s AND has_current_sat_number LIMIT 1",
+            (sat_number,),
         )
         if cursor.fetchone() is not None:
             effective_current = False
@@ -205,23 +220,12 @@ def insert_record(
         log_time = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
         logging.info(f"{log_time}\tnew satellite: {sat_number}")
 
-    # update all other satellites with the same sat_number
-    update_query = """
-        UPDATE satellites
-        SET HAS_CURRENT_SAT_NUMBER = FALSE,
-            DATE_MODIFIED = %s
-        WHERE SAT_NUMBER = %s
-        AND id != %s
-        """
-
-    params = (current_date_time, sat_number, sat_id)
-    cursor.execute(update_query, params)
-
     # A satellite first appears under a Celestrak temporary NORAD id and is later
     # reissued under its real catalog number. Same idea as a real name replacing
-    # "TBA - TO BE ASSIGNED", but the id changes, so the demotion above (keyed on
-    # sat_number) misses it. When a valid id is ingested for this object, demote
-    # any temporary-id row(s) for the same object so the real id becomes primary.
+    # "TBA - TO BE ASSIGNED", but the id changes, so a sat_number-keyed demotion
+    # misses it. When a valid id is ingested for this object, demote any
+    # temporary-id row(s) for the same object so the real id becomes primary.
+    # This is independent of the source and runs in every case.
     if object_id and sat_number <= MAX_VALID_NORAD:
         demote_temp_query = """
             UPDATE satellites
@@ -236,18 +240,50 @@ def insert_record(
             (current_date_time, object_id, MAX_VALID_NORAD, sat_id),
         )
 
-    # make sure this satellite has the correct has_current_sat_number value
-    # only allow data from space-track to update this value, celestrak has
-    # had a few instances of name changes outside of preliminary names
+    # Demoting every other row for this sat_number must be coupled with
+    # re-promoting one of them, otherwise the satellite can end up with no
+    # current row. Space-Track is the authority for the current designation
+    # (Celestrak has renamed objects outside of preliminary names), so only
+    # Space-Track demotes its peers and promotes itself.
     if is_current_number and source == "spacetrack":
-        update_query = """
+        cursor.execute(
+            """
+            UPDATE satellites
+            SET HAS_CURRENT_SAT_NUMBER = FALSE,
+                DATE_MODIFIED = %s
+            WHERE SAT_NUMBER = %s
+            AND id != %s
+            """,
+            (current_date_time, sat_number, sat_id),
+        )
+        cursor.execute(
+            """
             UPDATE satellites
             SET HAS_CURRENT_SAT_NUMBER = TRUE,
-            DATE_MODIFIED = %s
-        WHERE id = %s
-        """
-        params = (current_date_time, sat_id)
-        cursor.execute(update_query, params)
+                DATE_MODIFIED = %s
+            WHERE id = %s
+            """,
+            (current_date_time, sat_id),
+        )
+    elif is_current_number:
+        # Non-authoritative source (Celestrak): never demote existing rows.
+        # Claim the current designation only as a fallback, when no row holds
+        # it for this sat_number, so a solo-Celestrak object still has a
+        # current row.
+        cursor.execute(
+            """
+            UPDATE satellites
+            SET HAS_CURRENT_SAT_NUMBER = TRUE,
+                DATE_MODIFIED = %s
+            WHERE id = %s
+            AND NOT EXISTS (
+                SELECT 1 FROM satellites s2
+                WHERE s2.sat_number = %s
+                AND s2.has_current_sat_number
+            )
+            """,
+            (current_date_time, sat_id, sat_number),
+        )
 
     return (
         sat_id,
@@ -478,7 +514,7 @@ def add_archival_spacetrack_tles_to_db(
     try:
         tle_json = tle.json()
         ts = load.timescale()
-        current_date_time = datetime.datetime.now(datetime.timezone.utc)
+        current_date_time = datetime.datetime.now(datetime.UTC)
         sats_to_insert = {}
         tle_rows = []
 
