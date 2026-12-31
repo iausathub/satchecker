@@ -1,7 +1,6 @@
 from datetime import datetime
 
-from skyfield.api import EarthSatellite, Timescale
-
+from api.astro.satellite import SGP4Satellite
 from api.domain.models.orbital_data import OrbitalData
 from api.domain.models.satellite import Satellite
 
@@ -102,7 +101,8 @@ class OrbitalElements(OrbitalData):
         """Serialize to a CCSDS OMM element dictionary.
 
         Uses the exact CCSDS OMM field names required by sgp4.omm.initialize()
-        (via EarthSatellite.from_omm). This is the single source of truth for the
+        (via api.astro.SGP4Satellite.from_omm). This is the single source of
+        truth for the
         OMM representation, shared by the propagation path and the API responses
         so clients receive standard OMM field names.
         """
@@ -126,14 +126,14 @@ class OrbitalElements(OrbitalData):
             "MEAN_MOTION_DDOT": self.mean_motion_ddot,
         }
 
-    def to_earth_satellite(self, ts: Timescale) -> EarthSatellite:
+    def to_sgp4_satellite(self) -> SGP4Satellite:
         element_dict = self.to_omm_dict()
         if int(element_dict["NORAD_CAT_ID"]) > MAX_ALPHA5_NORAD:
             # Temporary placeholder id that won't fit the 5-char TLE field; use a
             # temporary dummy so sgp4's Alpha-5 encoding doesn't reject it. Propagation
             # ignores the catalog number, and the real id stays in the metadata.
             element_dict = {**element_dict, "NORAD_CAT_ID": TEMP_ID_TLE_PLACEHOLDER}
-        return EarthSatellite.from_omm(ts=ts, element_dict=element_dict)
+        return SGP4Satellite.from_omm(element_dict)
 
     @property
     def is_supplemental(self) -> bool:

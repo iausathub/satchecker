@@ -1,0 +1,1 @@
+Removed the `skyfield` dependency (API and data services) and `jplephem` (API), and `api.utils.skyfield_loader`. Astronomical data (DE440, IERS finals2000A, Leap_Second.dat, tai-utc.dat) is downloaded to `SATCHECKER_ASTRO_DATA_DIR` (falling back to `SKYFIELD_DATA_DIR`) and refreshed automatically.

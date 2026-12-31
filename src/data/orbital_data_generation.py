@@ -7,10 +7,8 @@ from astropy.time import Time
 from frame_transforms import operator_positions_km_to_teme
 from scipy.optimize import least_squares
 from sgp4 import omm
-from sgp4.api import WGS84, Satrec
+from sgp4.api import WGS72, Satrec, jday
 from sgp4.exporter import export_tle
-from skyfield.api import EarthSatellite, load
-from skyfield.elementslib import osculating_elements_of
 
 from api.domain.models.interpolable_ephemeris import (
     EphemerisPoint,
@@ -179,18 +177,25 @@ def get_closest_orbital_elements(
     }
 
 
-def ut1_jd_from_datetime(dt: datetime) -> float:
-    """UT1 Julian date for an aware or naive UTC ``datetime``."""
+def utc_jd_from_datetime(dt: datetime) -> float:
+    """UTC Julian date for an aware or naive UTC ``datetime``.
+
+    TLE/OMM epochs and SGP4 time arguments are UTC by convention (Vallado et
+    al. 2006); earlier versions used UT1 here, so generated element sets
+    carried a UT1 epoch labelled as UTC (off by UT1-UTC, up to 0.9 s, i.e.
+    up to 7 km along track for anyone propagating them).
+    """
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     else:
         dt = dt.astimezone(timezone.utc)
-    return float(Time(dt, format="datetime", scale="utc").ut1.jd)
+    jd, fr = jday_datetime(dt)
+    return jd + fr
 
 
-def sgp4_epoch_days_from_ut1_jd(jd_ut1: float) -> float:
-    """Convert UT1 JD to the ``sgp4init`` epoch offset (days since 1949-12-31)."""
-    return float(jd_ut1) - SGP4_EPOCH_REFERENCE_JD
+def sgp4_epoch_days_from_utc_jd(jd_utc: float) -> float:
+    """Convert UTC JD to the ``sgp4init`` epoch offset (days since 1949-12-31)."""
+    return float(jd_utc) - SGP4_EPOCH_REFERENCE_JD
 
 
 def fit_window_epoch_datetime(window_start: datetime) -> datetime:
@@ -206,10 +211,51 @@ def fit_window_epoch_datetime(window_start: datetime) -> datetime:
 
 
 def fit_epoch_jd_from_fit_jds(jd_fit: np.ndarray) -> float:
-    """Midpoint epoch (UT1 JD) from the first and last sample in the fit window."""
+    """Midpoint epoch (UTC JD) from the first and last sample in the fit window."""
     if len(jd_fit) < 1:
         raise ValueError("jd_fit must contain at least one epoch")
     return float(0.5 * (float(jd_fit[0]) + float(jd_fit[-1])))
+
+
+#: Gravitational parameter of the WGS72 constants that SGP4 uses [km^3/s^2]
+MU_WGS72 = 398600.8
+
+
+def osculating_elements(r: np.ndarray, v: np.ndarray, mu: float = MU_WGS72) -> dict:
+    """Classical osculating elements of a Cartesian state (km, km/s).
+
+    The elements refer to the frame of ``r`` and ``v``; for an SGP4 seed that
+    frame is TEME, so no frame conversion is needed.
+
+    Returns:
+        dict with ``inclination``, ``node``, ``eccentricity``,
+        ``arg_perigee``, ``mean_anomaly`` [rad] and ``mean_motion`` [rad/s].
+    """
+    r, v = np.asarray(r, float), np.asarray(v, float)
+    h = np.cross(r, v)
+    node_vec = np.cross([0.0, 0.0, 1.0], h)
+    rn, vn, hn, nn = (np.linalg.norm(x) for x in (r, v, h, node_vec))
+    e_vec = ((vn**2 - mu / rn) * r - np.dot(r, v) * v) / mu
+    e = np.linalg.norm(e_vec)
+    a = 1.0 / (2.0 / rn - vn**2 / mu)
+    inc = np.arccos(h[2] / hn)
+    node = np.arctan2(node_vec[1], node_vec[0]) % (2 * np.pi)
+    argp = np.arctan2(
+        np.dot(np.cross(node_vec, e_vec), h) / hn, np.dot(node_vec, e_vec)
+    ) % (2 * np.pi)
+    nu = np.arctan2(np.dot(np.cross(e_vec, r), h) / hn, np.dot(e_vec, r)) % (2 * np.pi)
+    ecc_anom = 2.0 * np.arctan2(
+        np.sqrt(1 - e) * np.sin(nu / 2), np.sqrt(1 + e) * np.cos(nu / 2)
+    )
+    mean_anom = (ecc_anom - e * np.sin(ecc_anom)) % (2 * np.pi)
+    return {
+        "inclination": inc,
+        "node": node,
+        "eccentricity": e,
+        "arg_perigee": argp,
+        "mean_anomaly": mean_anom,
+        "mean_motion": np.sqrt(mu / a**3),
+    }
 
 
 def seed_params_at_epoch(
@@ -219,33 +265,44 @@ def seed_params_at_epoch(
     """
     Physical SGP4 parameters at ``fit_epoch_dt`` for LM initialization.
 
-    Propagates ``seed_sat`` to ``fit_epoch_dt`` and maps osculating elements
-    (Skyfield) to the ``get_fit_params_from_satrec`` vector order. ``ndot`` and
-    ``bstar`` stay from ``seed_sat`` as-is (SGP4 does not evolve them).
+    Propagates ``seed_sat`` to ``fit_epoch_dt`` and maps the osculating
+    elements of its TEME state to the ``get_fit_params_from_satrec`` vector
+    order. ``ndot`` and ``bstar`` stay from ``seed_sat`` as-is (SGP4 does not
+    evolve them).  (Earlier versions took the elements of the GCRS state,
+    which differ from TEME ones by precession and nutation: 0.36 deg in the
+    node in 2026.)
     """
     if fit_epoch_dt.tzinfo is None:
         fit_epoch_dt = fit_epoch_dt.replace(tzinfo=timezone.utc)
     else:
         fit_epoch_dt = fit_epoch_dt.astimezone(timezone.utc)
 
-    ts = load.timescale()
-    elements = osculating_elements_of(
-        EarthSatellite.from_satrec(seed_sat, ts).at(ts.from_datetime(fit_epoch_dt))
-    )
-    no_kozai = elements.mean_motion_per_day.radians / (24.0 * 60.0)
+    jd, fr = jday_datetime(fit_epoch_dt)
+    error, r, v = seed_sat.sgp4(jd, fr)
+    if error:
+        raise ValueError(f"SGP4 error {error} propagating the seed to {fit_epoch_dt}")
+    el = osculating_elements(np.array(r), np.array(v))
     return np.array(
         [
-            elements.inclination.radians,
-            elements.longitude_of_ascending_node.radians,
-            float(elements.eccentricity),
-            elements.argument_of_periapsis.radians,
-            elements.mean_anomaly.radians,
-            no_kozai,
+            el["inclination"],
+            el["node"],
+            float(el["eccentricity"]),
+            el["arg_perigee"],
+            el["mean_anomaly"],
+            el["mean_motion"] * 60.0,  # rad/min, SGP4's no_kozai units
             float(seed_sat.ndot),
             float(seed_sat.bstar),
         ],
         dtype=np.float64,
     )
+
+
+def jday_datetime(dt: datetime) -> tuple[float, float]:
+    """Two-part UTC Julian date of a UTC datetime (for ``Satrec.sgp4``)."""
+    jd, fr = jday(
+        dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second + dt.microsecond * 1e-6
+    )
+    return jd, fr
 
 
 def get_fit_params_from_satrec(satrec: Satrec) -> np.ndarray:
@@ -343,7 +400,7 @@ def build_satrec_from_params(
     template: Satrec,
     x: np.ndarray,
     *,
-    epoch_ut1_jd: float | None = None,
+    epoch_utc_jd: float | None = None,
 ) -> Satrec:
     """
     Build a new `Satrec` from an optimized TLE parameter vector.
@@ -352,7 +409,7 @@ def build_satrec_from_params(
         template (Satrec): Seed satellite record providing metadata
         x (np.ndarray): Fit vector ordered as
         [inclo, nodeo, ecco, argpo, mo, no_kozai, ndot, bstar]
-        epoch_ut1_jd: UT1 Julian date for ``sgp4init``; defaults to the seed
+        epoch_utc_jd: UTC Julian date for ``sgp4init``; defaults to the seed
             TLE epoch when omitted.
 
     Returns:
@@ -368,15 +425,20 @@ def build_satrec_from_params(
     ndot = float(x[6])
     bstar = float(x[7])
 
-    if epoch_ut1_jd is None:
+    if epoch_utc_jd is None:
         epoch_days = (
             template.jdsatepoch + template.jdsatepochF - SGP4_EPOCH_REFERENCE_JD
         )
     else:
-        epoch_days = sgp4_epoch_days_from_ut1_jd(epoch_ut1_jd)
+        epoch_days = sgp4_epoch_days_from_utc_jd(epoch_utc_jd)
 
+    # WGS72 constants: SGP4 element sets are defined with them, and every
+    # consumer (``Satrec.twoline2rv``, sgp4.omm) propagates with them.  The
+    # same Starlink elements propagated with WGS84 instead of WGS72 differ by
+    # 17 m at epoch, 24-49 m within a day and 88 m after three days, so a fit
+    # made with WGS84 is off by that much when read back with WGS72.
     sat.sgp4init(
-        WGS84,
+        WGS72,
         template.operationmode,
         template.satnum,
         epoch_days,
@@ -512,7 +574,7 @@ def residuals_from_unconstrained_params(
     jd: np.ndarray,
     pos_obs_km: np.ndarray,
     km_scale: float,
-    epoch_ut1_jd: float,
+    epoch_utc_jd: float,
 ) -> np.ndarray:
     """
     Evaluate ``residuals`` after mapping unconstrained params to physical ones.
@@ -526,7 +588,7 @@ def residuals_from_unconstrained_params(
         jd (np.ndarray): Julian dates for propagation, shape ``(N,)``.
         pos_obs_km (np.ndarray): Observed TEME positions in km, shape ``(N, 3)``.
         km_scale (float): Residual scaling factor in kilometers.
-        epoch_ut1_jd (float): UT1 Julian date anchored at the fit-window midpoint.
+        epoch_utc_jd (float): UTC Julian date anchored at the fit-window midpoint.
 
     Returns:
         np.ndarray: Flattened residual vector with shape ``(3N,)``.
@@ -538,7 +600,7 @@ def residuals_from_unconstrained_params(
         jd,
         pos_obs_km,
         km_scale,
-        epoch_ut1_jd,
+        epoch_utc_jd,
     )
 
 
@@ -573,7 +635,7 @@ def residuals(
     jd: np.ndarray,
     pos_obs_km: np.ndarray,
     km_scale: float,
-    epoch_ut1_jd: float,
+    epoch_utc_jd: float,
 ) -> np.ndarray:
     """
     Build scaled residuals for least-squares fitting of TLE parameters.
@@ -591,7 +653,7 @@ def residuals(
         jd (np.ndarray): Julian dates for propagation, shape `(N,)`
         pos_obs_km (np.ndarray): Observed TEME positions in km, shape `(N, 3)`
         km_scale (float): Residual scaling factor in kilometers
-        epoch_ut1_jd (float): UT1 Julian date for ``sgp4init`` (fit-window midpoint)
+        epoch_utc_jd (float): UTC Julian date for ``sgp4init`` (fit-window midpoint)
 
     Returns:
         np.ndarray: Flattened residual vector with shape `(3N,)`
@@ -607,7 +669,7 @@ def residuals(
     penalty_vec = np.full(pos_obs_km.size, LARGE_RESIDUAL, dtype=float)
 
     try:
-        satrec = build_satrec_from_params(template_satrec, x, epoch_ut1_jd=epoch_ut1_jd)
+        satrec = build_satrec_from_params(template_satrec, x, epoch_utc_jd=epoch_utc_jd)
         pos_model_km = propagate_teme_positions_km(satrec, jd)
     except (RuntimeError, ValueError, OverflowError, FloatingPointError):
         return penalty_vec
@@ -699,7 +761,7 @@ def fit_satrec_to_ephemeris(
         ORBITAL_DATA_FIT_WINDOW_HOURS,
     )
 
-    # Convert point timestamps to UT1 Julian dates for SGP4 calls. Build two
+    # Convert point timestamps to UTC Julian dates for SGP4 calls. Build two
     # parallel arrays:
     #   * ``jd_fit`` / ``pos_fit`` -- the fit-window subset used by the
     #     optimizer (and reported as in-sample RMS).
@@ -708,10 +770,7 @@ def fit_satrec_to_ephemeris(
     #     check below.
     def _to_jd(points: list[EphemerisPoint]) -> np.ndarray:
         return np.array(
-            [
-                float(Time(p.timestamp, format="datetime", scale="utc").ut1.jd)
-                for p in points
-            ],
+            [utc_jd_from_datetime(p.timestamp) for p in points],
             dtype=np.float64,
         )
 
@@ -738,10 +797,10 @@ def fit_satrec_to_ephemeris(
     )
 
     fit_epoch_dt = fit_window_epoch_datetime(window_start)
-    fit_epoch_jd = ut1_jd_from_datetime(fit_epoch_dt)
+    fit_epoch_jd = utc_jd_from_datetime(fit_epoch_dt)
     x0 = seed_params_at_epoch(seed_sat, fit_epoch_dt)
     logging.info(
-        "TLE fit epoch at fit-window midpoint: %s (UT1 JD %.8f)",
+        "TLE fit epoch at fit-window midpoint: %s (UTC JD %.8f)",
         fit_epoch_dt.isoformat(),
         fit_epoch_jd,
     )
@@ -793,7 +852,7 @@ def fit_satrec_to_ephemeris(
 
     # Evaluate final fit quality on the fit window (in-sample residuals).
     fitted = build_satrec_from_params(
-        seed_sat, fitted_params, epoch_ut1_jd=fit_epoch_jd
+        seed_sat, fitted_params, epoch_utc_jd=fit_epoch_jd
     )
     fit_pos = propagate_teme_positions_km(fitted, jd_fit)
     fit_xyz_rms = xyz_rms_km(fit_pos, pos_fit)

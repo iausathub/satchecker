@@ -1,7 +1,8 @@
+from datetime import timedelta
 from typing import Any
 
 from astropy.coordinates import EarthLocation
-from astropy.time import Time, TimeDelta
+from astropy.time import Time
 
 from api.adapters.repositories.orbital_elements_repository import (
     AbstractOrbitalElementsRepository,
@@ -14,6 +15,7 @@ from api.domain.models.orbital_elements import OrbitalElements
 from api.domain.models.tle import TLE
 from api.services.tasks.ephemeris_tasks import generate_position_data
 from api.utils.orbital_data_utils import ORBITAL_ELEMENTS_CUTOFF, serialize_orbital_data
+from api.utils.time_utils import astropy_time_to_datetime_utc, ensure_datetime
 
 
 def _get_closest_orbital_data(
@@ -71,8 +73,8 @@ def generate_ephemeris_data(
     if orbital_data is None:
         raise DataError(422, error_messages.NO_TLE_FOUND)
 
-    orbital_data_epoch_time = Time(orbital_data.epoch, scale="utc")
-    if abs(dates[0] - orbital_data_epoch_time) > TimeDelta(30, format="jd"):
+    first_date = astropy_time_to_datetime_utc(dates[0])
+    if abs(first_date - ensure_datetime(orbital_data.epoch)) > timedelta(days=30):
         raise DataError(422, error_messages.TLE_DATE_OUT_OF_RANGE)
 
     result_list_task = generate_position_data.apply(

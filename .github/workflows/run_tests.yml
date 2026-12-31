@@ -51,6 +51,10 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.run_only_tests == true || inputs.run_only_lint != true }}
     runs-on: ubuntu-latest
 
+    env:
+      # api.astro file storage
+      SATCHECKER_ASTRO_DATA_DIR: ${{ github.workspace }}/.astro-cache
+
     services:
       redis:
         image: redis

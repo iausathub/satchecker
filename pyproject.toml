@@ -21,6 +21,10 @@ exclude = '''
 lint.select = ["E", "F", "I", "N", "UP", "S", "B"]
 src = ["src"]
 
+[tool.ruff.lint.per-file-ignores]
+# conftest sets env vars before importing api (create_app runs on import).
+"tests/conftest.py" = ["E402"]
+
 [tool.mypy]
 mypy_path = "src"
 
@@ -48,7 +52,13 @@ exclude = [
 
 
 [[tool.mypy.overrides]]
-module = ["flask.*", "sqlalchemy.*", "celery.*", "redis.*", "astropy.*", "flasgger.*", "flask_apscheduler.*", 'flask_migrate.*', 'requests.*', 'skyfield.*', 'sgp4.*', 'julian.*', 'scipy.*', 'boto3.*', 'pyarrow.*']
+# NumPy types most ufunc and array-method results as Any; the astro package is
+# almost all array arithmetic, so returning those is expected there.
+module = ["api.astro.*"]
+warn_return_any = false
+
+[[tool.mypy.overrides]]
+module = ["flask.*", "sqlalchemy.*", "celery.*", "redis.*", "astropy.*", "flasgger.*", "flask_apscheduler.*", 'flask_migrate.*', 'requests.*', 'sgp4.*', 'julian.*', 'scipy.*', 'boto3.*', 'pyarrow.*']
 ignore_missing_imports = true
 
 [tool.towncrier]

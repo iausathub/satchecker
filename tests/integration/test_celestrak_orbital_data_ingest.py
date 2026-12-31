@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 import psycopg2
 import pytest
 import requests
-from skyfield.api import EarthSatellite, load
+from sgp4.api import Satrec
 from sqlalchemy import text
 from tests.conftest import FIXTURES_DIR
 from tle_utils import add_orbital_data_list_to_db
@@ -16,6 +16,9 @@ from tle_utils import add_orbital_data_list_to_db
 from api.adapters.repositories.orbital_elements_repository import (
     SqlAlchemyOrbitalElementsRepository,
 )
+from api.astro import Epoch
+from api.astro.satellite import radec
+from api.astro.timescales import utc_jd_to_datetime
 from api.domain.models.tle import TLE
 
 CELESTRAK_STARLINK_SUP_URL = (
@@ -182,7 +185,7 @@ def test_ingested_orbital_elements_match_equivalent_tle_propagation(
     End-to-end cross-check: ingest a Celestrak OMM record
     through the actual production path -- add_orbital_data_list_to_db ->
     Postgres -> SqlAlchemyOrbitalElementsRepository -> OrbitalElements ->
-    to_earth_satellite() -- and confirm it propagates to the same sky
+    to_sgp4_satellite() -- and confirm it propagates to the same sky
     position as Celestrak's own equivalent TLE for the same object and
     epoch, parsed directly.
     """
@@ -205,8 +208,8 @@ def test_ingested_orbital_elements_match_equivalent_tle_propagation(
     )
     session.expire_all()
 
-    ts = load.timescale()
-    tle_epoch = EarthSatellite(tle_line1, tle_line2, ts=ts).epoch.utc_datetime()
+    satrec = Satrec.twoline2rv(tle_line1, tle_line2)
+    tle_epoch = utc_jd_to_datetime(satrec.jdsatepoch, satrec.jdsatepochF)
 
     orbital_elements_repo = SqlAlchemyOrbitalElementsRepository(session)
     ingested = orbital_elements_repo.get_nearest_orbital_elements(
@@ -224,14 +227,13 @@ def test_ingested_orbital_elements_match_equivalent_tle_propagation(
         is_supplemental=False,
     )
 
-    sat_from_db = ingested.to_earth_satellite(ts)
-    sat_from_tle = tle.to_earth_satellite(ts)
+    sat_from_db = ingested.to_sgp4_satellite()
+    sat_from_tle = tle.to_sgp4_satellite()
 
-    observation_time = tle_epoch + timedelta(hours=1)
-    t = ts.from_datetime(observation_time)
+    t = Epoch.from_datetime(tle_epoch + timedelta(hours=1))
 
-    ra_db, dec_db, _ = sat_from_db.at(t).radec()
-    ra_tle, dec_tle, _ = sat_from_tle.at(t).radec()
+    ra_db, dec_db = radec(sat_from_db.gcrs(t)[0])
+    ra_tle, dec_tle = radec(sat_from_tle.gcrs(t)[0])
 
-    assert ra_db._degrees == pytest.approx(ra_tle._degrees, abs=1e-3)
-    assert dec_db._degrees == pytest.approx(dec_tle._degrees, abs=1e-3)
+    assert ra_db[0] == pytest.approx(ra_tle[0], abs=1e-3)
+    assert dec_db[0] == pytest.approx(dec_tle[0], abs=1e-3)

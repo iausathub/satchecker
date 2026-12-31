@@ -5,6 +5,7 @@ import numpy as np
 from scipy.interpolate import KroghInterpolator
 from scipy.linalg import sqrtm
 
+from api.astro import frames
 from api.domain.models.interpolable_ephemeris import InterpolableEphemeris
 
 
@@ -61,6 +62,34 @@ class InterpolatedSplinesDict(TypedDict):
     time_range: tuple[float, float]
 
 
+def _is_eme2000(frame: str | None) -> bool:
+    return frame is not None and frame.strip().upper() in {"MEME", "EME2000", "J2000"}
+
+
+def uvw_to_inertial_covariance(
+    cov_uvw: np.ndarray, r: np.ndarray, v: np.ndarray
+) -> np.ndarray:
+    r"""Rotate 6x6 covariances (N, 6, 6) from UVW to the inertial frame.
+
+    With :math:`\hat u = r/|r|`, :math:`\hat w = r\times v/|r\times v|` and
+    :math:`\hat v = \hat w\times\hat u`, the matrix
+    :math:`T = [\hat u\ \hat v\ \hat w]` takes UVW components to inertial ones
+    and :math:`C_{\rm inertial} = \mathrm{diag}(T, T)\, C_{\rm UVW}\,
+    \mathrm{diag}(T, T)^{\mathsf T}`.  The rotation of the UVW frame itself
+    (an :math:`\omega\times` term in the velocity block) is neglected.
+    """
+    u = r / np.linalg.norm(r, axis=-1, keepdims=True)
+    w = np.cross(r, v)
+    w /= np.linalg.norm(w, axis=-1, keepdims=True)
+    vv = np.cross(w, u)
+    t = np.stack([u, vv, w], axis=-1)  # columns u, v, w
+    big = np.zeros((len(r), 6, 6))
+    big[:, :3, :3] = t
+    big[:, 3:, 3:] = t
+    rotated: np.ndarray = big @ cov_uvw @ np.transpose(big, (0, 2, 1))
+    return rotated
+
+
 def generate_and_propagate_sigma_points(ephemeris: InterpolableEphemeris) -> dict:
     """
     Generate and propagate sigma points using the Unscented Transform for improved
@@ -101,25 +130,29 @@ def generate_and_propagate_sigma_points(ephemeris: InterpolableEphemeris) -> dic
         - 6 points from negative Cholesky decomposition
     """
     try:
-        # Use high precision for Julian date conversion with pre-allocation
+        # UTC Julian dates of the tabulated states (operator files are in UTC)
         n_points = len(ephemeris.points)
         julian_dates = np.empty(n_points, dtype=np.float64)
         for i, point in enumerate(ephemeris.points):
             julian_dates[i] = float(julian.to_jd(point.timestamp))
 
-        # Stack positions and velocities into state vectors
-        state_vectors = np.hstack(
-            (
-                np.array(
-                    [point.position for point in ephemeris.points], dtype=np.float64
-                ),
-                np.array(
-                    [point.velocity for point in ephemeris.points], dtype=np.float64
-                ),
-            )
-        )
-        covariances = np.array(
-            [point.covariance for point in ephemeris.points], dtype=np.float64
+        # States in the GCRS: EME2000 ("MEME") files get the IAU 2000 frame
+        # bias (23 mas; earlier versions used them as GCRS unchanged).
+        positions = np.array([p.position for p in ephemeris.points], dtype=np.float64)
+        velocities = np.array([p.velocity for p in ephemeris.points], dtype=np.float64)
+        if _is_eme2000(getattr(ephemeris, "frame", None)):
+            positions = frames.eme2000_to_gcrs(positions)
+            velocities = frames.eme2000_to_gcrs(velocities)
+        state_vectors = np.hstack((positions, velocities))
+
+        # Operator covariances are given in the satellite's UVW frame (radial,
+        # in-track, cross-track); rotate them into the inertial frame of the
+        # states before forming sigma points.  (Earlier versions added UVW
+        # covariance square roots to inertial states.)
+        covariances = uvw_to_inertial_covariance(
+            np.array([p.covariance for p in ephemeris.points], dtype=np.float64),
+            positions,
+            velocities,
         )
 
         sigma_points_dict = {}

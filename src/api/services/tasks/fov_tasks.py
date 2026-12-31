@@ -14,6 +14,10 @@ import logging
 import time as python_time
 from typing import Any
 
+import numpy as np
+
+from api.astro import Epoch
+from api.astro.eop import time_system_info
 from api.celery_app import celery
 from api.entrypoints.v1.routes import api_source, api_version
 from api.utils import coordinate_systems
@@ -40,6 +44,7 @@ def process_satellite_batch_task(
     include_orbital_data: bool,
     convert_omm_to_tle: bool,
     illuminated_only: bool,
+    time_scale: str = "ut1",
 ) -> tuple[list[dict[str, Any]], int, float]:
     """
     Process a single batch of satellites for FOV calculation.
@@ -59,6 +64,7 @@ def process_satellite_batch_task(
         include_orbital_data,
         convert_omm_to_tle,
         illuminated_only,
+        time_scale,
     )
     return process_satellite_batch(args)
 
@@ -69,6 +75,7 @@ def aggregate_fov_results_task(
     group_by: str,
     orbital_data_time: float,
     jd_times: list[float],
+    time_scale: str = "ut1",
 ) -> tuple[list[dict[str, Any]], int, str, dict[str, object]]:
     """
     Aggregate batch results from chord group into final FOV response format.
@@ -97,6 +104,9 @@ def aggregate_fov_results_task(
         "satellites_processed": satellites_processed,
         "points_in_fov": points_in_fov,
         "jd_times": jd_times,
+        "time_system": time_system_info(
+            Epoch.from_jd(np.asarray(jd_times), time_scale), time_scale
+        ),
     }
 
     return all_results, points_in_fov, group_by, performance_metrics
@@ -112,6 +122,7 @@ def refine_with_ephemeris_task(
     ra: float,
     dec: float,
     fov_radius: float,
+    time_scale: str = "ut1",
 ) -> tuple[list[dict[str, Any]], int, str, dict[str, object]]:
     """
     Refine FOV results by replacing TLE-propagated positions with
@@ -135,7 +146,7 @@ def refine_with_ephemeris_task(
     )
     from api.entrypoints.extensions import db
     from api.utils import output_utils
-    from api.utils.time_utils import ensure_datetime
+    from api.utils.time_utils import ensure_datetime, utc_datetime
 
     all_results, points_in_fov, group_by, performance_metrics = aggregate_result
 
@@ -225,6 +236,7 @@ def refine_with_ephemeris_task(
                     location_lat,
                     location_lon,
                     location_height,
+                    time_scale=time_scale,
                 )
                 logger.info(
                     f"Propagated {len(positions)} positions for satellite {norad_id}"
@@ -258,7 +270,11 @@ def refine_with_ephemeris_task(
                                 orbital_data_source="ephemeris",
                             )
 
-                            replacement_results.append(updated_pos._asdict())
+                            entry = updated_pos._asdict()
+                            entry["date_time"] = utc_datetime(
+                                pos.julian_date, time_scale
+                            )
+                            replacement_results.append(entry)
 
                 tle_entries_for_sat = [
                     r for r in all_results if r.get("norad_id") == int(norad_id)

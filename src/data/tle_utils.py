@@ -6,13 +6,32 @@ import traceback
 import requests
 from connections import get_spacetrack_login
 from psycopg2.extras import execute_values
-from skyfield.api import EarthSatellite, load
+from sgp4.api import Satrec
+
+from api.astro.timescales import check_utc_label, utc_jd_to_datetime
 
 # Highest catalog number a real NORAD id can hold (alpha-5 ceiling: "Z9999").
 # Celestrak publishes freshly launched objects under temporary placeholder ids
 # above this range until they are officially cataloged; those are not real ids
 # and must not remain the current designation once the real id arrives.
 MAX_VALID_NORAD = 339999
+
+
+def check_record_time_system(record: dict) -> None:
+    """Refuse an OMM record whose ``TIME_SYSTEM`` names a scale other than UTC.
+
+    SGP4 element sets are defined on UTC epochs; a record without
+    ``TIME_SYSTEM`` (TLE-style records, many JSON OMMs) is taken as UTC.
+
+    Raises:
+        ValueError: if ``TIME_SYSTEM`` is TAI, GPS, TT or another non-UTC scale.
+    """
+    try:
+        check_utc_label(record.get("TIME_SYSTEM"))
+    except ValueError as err:
+        raise ValueError(
+            f"OMM TIME_SYSTEM: {err}; SGP4 element sets need UTC epochs"
+        ) from err
 
 
 def _parse_omm_float(value):
@@ -52,7 +71,6 @@ def _missing_fields(orbital_data, required_fields):
 
 def insert_record(
     record,
-    timescale,
     cursor,
     constellation,
     is_supplemental,
@@ -115,10 +133,10 @@ def insert_record(
 
     satellite = None
     if tle_line_1 and tle_line_2:
-        satellite = EarthSatellite(tle_line_1, tle_line_2, name=name, ts=timescale)
+        satellite = Satrec.twoline2rv(tle_line_1, tle_line_2)
     if epoch is None:
         if satellite is not None:
-            epoch = satellite.epoch.utc_datetime()
+            epoch = utc_jd_to_datetime(satellite.jdsatepoch, satellite.jdsatepochF)
         else:
             raise ValueError(f"Record for {name} has no EPOCH and no TLE lines")
     elif isinstance(epoch, str):
@@ -127,7 +145,7 @@ def insert_record(
         epoch = epoch.replace(tzinfo=datetime.timezone.utc)
     if sat_number is None:
         if satellite is not None:
-            sat_number = int(satellite.model.satnum)
+            sat_number = int(satellite.satnum)
         elif record.get("NORAD_CAT_ID") is not None:
             sat_number = int(record["NORAD_CAT_ID"])
         else:
@@ -321,7 +339,6 @@ def add_orbital_data_list_to_db(
         )
 
     try:
-        ts = load.timescale()
         for record in orbital_data.json():
             # Each record gets its own savepoint so a single bad record (a
             # parsing error, or a DB error on its satellite upsert) can be
@@ -329,9 +346,9 @@ def add_orbital_data_list_to_db(
             # records still pending in this transaction.
             cursor.execute("SAVEPOINT record_savepoint")
             try:
+                check_record_time_system(record)
                 orbital_data_tuple = insert_record(
                     record,
-                    ts,
                     cursor,
                     constellation,
                     is_supplemental,
@@ -477,7 +494,6 @@ def add_archival_spacetrack_tles_to_db(
 
     try:
         tle_json = tle.json()
-        ts = load.timescale()
         current_date_time = datetime.datetime.now(datetime.timezone.utc)
         sats_to_insert = {}
         tle_rows = []
@@ -493,8 +509,8 @@ def add_archival_spacetrack_tles_to_db(
             object_id = record.get("OBJECT_ID", None)
             object_type = record.get("OBJECT_TYPE", None)
 
-            satellite = EarthSatellite(tle_line_1, tle_line_2, name=name, ts=ts)
-            sat_number = int(satellite.model.satnum)
+            satellite = Satrec.twoline2rv(tle_line_1, tle_line_2)
+            sat_number = int(satellite.satnum)
             sat_key = (sat_number, name)
             sats_to_insert[sat_key] = (
                 sat_number,
@@ -513,7 +529,7 @@ def add_archival_spacetrack_tles_to_db(
                     sat_key,
                     tle_line_1,
                     tle_line_2,
-                    satellite.epoch.utc_datetime(),
+                    utc_jd_to_datetime(satellite.jdsatepoch, satellite.jdsatepochF),
                 )
             )
             tle_count += 1

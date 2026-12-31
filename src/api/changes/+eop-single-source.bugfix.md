@@ -1,0 +1,1 @@
+Requests no longer depend on Astropy updating its own IERS table: the ephemeris and FOV endpoints convert UT1, TT, TAI and TDB input times with the same IERS files as the rest of the calculation, instead of failing for recent dates when that update is not possible.

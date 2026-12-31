@@ -1,0 +1,590 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array,tabularx}
+\usepackage{siunitx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{cleveref}
+
+\sisetup{group-separator={,},group-minimum-digits=4}
+\newcommand{\R}[1]{\mathsf{R}_{#1}}
+\newcommand{\T}{^{\mathsf{T}}}
+\newcommand{\vect}[1]{\bm{#1}}
+\newcommand{\dd}{\mathrm{d}}
+
+\title{Time scales, reference frames and ephemerides without Skyfield:\\
+the \texttt{api.astro} package of SatChecker}
+\author{SatChecker development branch \texttt{astro-no-skyfield}}
+\date{28 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+SatChecker predicts where artificial satellites appear on the sky for given
+observers and times. It took its time scales, Earth orientation and
+frame transformations from Skyfield. An audit found that the deployed service
+used Skyfield's built-in UT1$-$UTC table, which was \SI{0.251}{s} off the IERS
+value in December 2026, and silently read input Julian dates as UT1. For a
+Starlink satellite at \SI{481}{km} range these two effects alone move positions
+by \SIrange{377}{821}{\arcsecond}. We replace Skyfield with a small
+NumPy package that reads IERS, USNO and JPL data from their sources. It
+implements the IAU~2006/2000A CIO-based transformation with full Earth
+orientation parameters (without the sub-daily tidal terms), TEME for SGP4, the EME2000 frame bias for operator
+ephemerides, a JPL SPK reader for DE440, and topocentric quantities with
+analytic rates. This note gives the mathematics, the validation against ERFA,
+astropy, jplephem and IGS GPS orbits (agreement to \SI{5}{mas} or better), an
+inventory of 15 time and frame errors found and fixed, and benchmarks: the new
+code is faster in all but two microsecond-level cases, by up to a factor 118 for
+long ephemerides.
+\end{abstract}
+
+\section{Introduction}
+
+SatChecker\footnote{\url{https://satchecker.cps.iau.org}; source code at \url{https://github.com/iausathub/satchecker}.} serves satellite positions from
+two-line element sets (TLEs), CCSDS orbit mean-element messages (OMMs) and
+operator ephemerides. It answers single-object ephemeris requests,
+field-of-view (FOV) searches over the catalogue, and horizon searches. Its
+astronomical core was Skyfield~\citep{skyfield}. Positions came from SGP4
+\citep{hoots1980,vallado2006}, converted from TEME to the GCRS and differenced
+with the observer's position.
+
+An audit of the deployed service against the same element sets and against IGS
+final GPS orbits found two dominant time errors. First, request times were read
+as UT1, whereas most observing metadata (FITS \texttt{DATE-OBS}, MPC reports)
+are UTC. Second, UT1$-$UTC came from the table built into Skyfield~1.53, not
+from current IERS data: on 2026-12-28 that table gave $+\SI{0.132}{s}$ against
+the IERS value $-\SI{0.119}{s}$. Reviewing the code turned up further errors,
+from the missing frame bias of operator ephemerides
+(\SI{0.3}{\arcsecond}) to helper functions that omitted precession
+(\SI{3.2}{\degree} at LEO).
+
+The replacement, \texttt{api.astro}, has four design goals: (i) every
+transformation explicit and short enough to read against the IERS
+Conventions~\citep{iers2010}; (ii) data read from the institutions that publish
+it; (iii) accuracy at the \si{\micro\arcsecond} level for the frame model and the
+millisecond level for time, so that SGP4 itself is the only significant error;
+(iv) no loss of speed. The sections below follow the data path from an input
+time to a topocentric direction.
+
+\section{Time}\label{sec:time}
+
+\subsection{Representation}
+Every instant is held as a two-part Terrestrial Time Julian date
+$(J_1,J_2)$, with $J_1$ a day boundary and $J_2$ a fraction. A single binary64 Julian date
+near \num{2.46e6} lies between $2^{21}$ and $2^{22}$, where binary64 numbers are
+$2^{-31}$\,d $\approx\SI{40.2}{\micro s}$ apart, so rounding to one costs up to
+\SI{20.1}{\micro s}. Summing a Julian date and a fraction rounds once and loses up
+to half that spacing. The two-part form keeps
+time to about \SI{10}{ps} over centuries.
+
+\subsection{UTC and TAI}
+TAI$-$UTC, written $\Delta\mathrm{AT}$, comes from the USNO table
+\texttt{tai-utc.dat}. That table covers the leap seconds since 1972 and the
+1961--1971 era, when UTC ran at a rate offset from TAI:
+\begin{equation}
+\Delta\mathrm{AT}(m) = A_k + (m - M_k)\,B_k,\qquad D_k\le m < D_{k+1},
+\label{eq:dat}
+\end{equation}
+with $m$ the UTC modified Julian date (MJD), $D_k$ the date from which row $k$
+applies, $M_k$ its reference MJD (different from $D_k$ for most 1961--1968 rows)
+and $B_k=0$ from 1972. The expiry
+date in IERS \texttt{Leap\_Second.dat} is read as well, so that instants beyond
+the announced table are flagged. A UTC Julian date's day fraction counts the
+seconds of that UTC day, which has $86400+\ell$ seconds on a day ending in a
+leap second $\ell$. Following SOFA \texttt{iauUtctai}~\citep{sofa}, the
+conversion of $(J_1,f)$, with $J_1$ at 0\,h and $f\in[0,1)$, is
+\begin{align}
+\delta_\mathrm{lod} &= 2\left[\Delta\mathrm{AT}(m_0{+}\tfrac12) - \Delta\mathrm{AT}(m_0)\right],\qquad
+\ell = \Delta\mathrm{AT}(m_0{+}1) - \Delta\mathrm{AT}(m_0) - \delta_\mathrm{lod},\\
+f' &= f\,\frac{86400+\ell}{86400}\,\frac{86400+\delta_\mathrm{lod}}{86400},\qquad
+\mathrm{TAI} = \left(J_1,\; f' + \frac{\Delta\mathrm{AT}(m_0)}{86400}\right),
+\end{align}
+where $m_0=J_1-2400000.5$. The inverse is found by three fixed-point
+iterations. Then $\mathrm{TT}=\mathrm{TAI}+\SI{32.184}{s}$ and
+$\mathrm{GPS}=\mathrm{TAI}-\SI{19}{s}$. Calendar datetimes use the same day
+length, so 23:59:60.5 on a leap-second day is representable.
+
+\subsection{TDB}
+The JPL ephemeris argument is TDB. The geocentric difference is taken from
+USNO Circular~179 \citep[eq.~2.6]{kaplan2005}, accurate to about
+\SI{10}{\micro s} over 1600--2200:
+\begin{multline}
+\mathrm{TDB}-\mathrm{TT} = 0.001657\sin(628.3076T+6.2401) + 0.000022\sin(575.3385T+4.2970)\\
++ 0.000014\sin(1256.6152T+6.1969) + 0.000005\sin(606.9777T+4.0212)\\
++ 0.000005\sin(52.9691T+0.4444) + 0.000002\sin(21.3299T+5.5431)\\
++ 0.000010\,T\sin(628.3076T+4.2490)\ \si{s},
+\end{multline}
+with $T$ in Julian centuries of TT since J2000.0. Using TT in place of TDB
+would shift the Sun by \SI{0.07}{mas} and the Moon by \SI{0.9}{mas} as seen
+from the Earth, so this matters only for consistency.
+
+\subsection{UT1 and the Earth orientation parameters}\label{sec:eop}
+UT1$-$UTC, the pole coordinates $(x_p,y_p)$ and the celestial pole offsets
+$(\delta X,\delta Y)$ come from IERS \texttt{finals2000A}. Bulletin~B values are
+used where present, otherwise Bulletin~A, including its predictions, which are
+flagged. UT1$-$UTC jumps at leap seconds, so the table is converted to
+$\mathrm{UT1}-\mathrm{TAI}=(\mathrm{UT1}-\mathrm{UTC})-\Delta\mathrm{AT}$, which is
+smooth. Each quantity $q$ is then interpolated in UTC MJD with 4-point Lagrange
+polynomials on the daily nodes $i-1,\dots,i+2$:
+\begin{equation}
+q(i+p) = -\tfrac{p(p-1)(p-2)}{6}q_{i-1} + \tfrac{(p+1)(p-1)(p-2)}{2}q_i
+-\tfrac{(p+1)p(p-2)}{2}q_{i+1} + \tfrac{(p+1)p(p-1)}{6}q_{i+2}.
+\label{eq:lagrange}
+\end{equation}
+The values are held constant beyond the ends of the table, and the API reports
+this. All five columns are interpolated in one operation. The file is refreshed
+daily; a response carries a warning once the local copy is more than 30 days old.
+
+\subsection{SGP4 time and element-set epochs}
+SGP4 is driven by the time since the element-set epoch, in minutes. An element
+set's epoch is a UTC calendar date whose day fraction counts \SI{86400}{s}; we
+convert it through the calendar to a two-part TT date $(E_1,E_2)$. The
+propagation argument for an instant $(J_1,J_2)$ is the elapsed TT,
+\begin{equation}
+t_\mathrm{since} = \left[(J_1-E_1)+(J_2-E_2)\right]\times\SI{1440}{min},
+\end{equation}
+which counts any leap second in between. The previous code differenced UTC Julian
+dates and lost that second (\SI{3271}{\arcsecond} at LEO). OMM epochs keep their
+fractional seconds; they had been truncated.
+
+\subsection{The input time scale}
+A request's Julian dates are read on the scale given by the new
+\texttt{time\_scale} parameter (\texttt{ut1} by default, for compatibility;
+also \texttt{utc}, \texttt{tt}, \texttt{tai}, \texttt{tdb}). A UT1 input is
+converted to TAI by two iterations of $\mathrm{TAI}=\mathrm{UT1}-(\mathrm{UT1}-\mathrm{TAI})(\mathrm{TAI})$.
+Responses report the scale, the UT1$-$UTC used, the EOP file and whether any
+value was a prediction.
+
+\section{Celestial to terrestrial}\label{sec:frames}
+
+We use frame-rotation matrices,
+\begin{equation}
+\R1(\theta)=\begin{pmatrix}1&0&0\\0&\cos\theta&\sin\theta\\0&-\sin\theta&\cos\theta\end{pmatrix},\
+\R2(\theta)=\begin{pmatrix}\cos\theta&0&-\sin\theta\\0&1&0\\\sin\theta&0&\cos\theta\end{pmatrix},\
+\R3(\theta)=\begin{pmatrix}\cos\theta&\sin\theta&0\\-\sin\theta&\cos\theta&0\\0&0&1\end{pmatrix},
+\end{equation}
+as SOFA does. The GCRS has the orientation of the ICRS and is centred on the
+geocentre; right ascensions and declinations computed in it are what
+SatChecker reports.
+
+\subsection{The CIO-based transformation}
+Following the IERS Conventions~\citep[ch.~5]{iers2010},
+\begin{equation}
+\vect r_\mathrm{ITRS} = \mathsf W(t)\,\R3(\theta)\,\mathsf C(t)\,\vect r_\mathrm{GCRS}.
+\label{eq:c2t}
+\end{equation}
+$\mathsf C$ takes the GCRS to the celestial intermediate reference system (CIRS),
+$\R3(\theta)$ is the Earth's rotation, and $\mathsf W$ is polar motion.
+
+\paragraph{Precession-nutation.} The celestial intermediate pole (CIP) has
+GCRS coordinates $X$, $Y$; the CIO locator $s$ places the origin on its
+equator. With
+\begin{equation}
+E=\operatorname{atan2}(Y,X),\qquad d=\arctan\sqrt{\frac{X^2+Y^2}{1-X^2-Y^2}},
+\end{equation}
+the GCRS-to-CIRS matrix is
+\begin{equation}
+\mathsf C = \R3\bigl(-(E+s)\bigr)\,\R2(d)\,\R3(E),
+\end{equation}
+as in SOFA \texttt{iauC2ixys}. The CIP coordinates follow the IAU~2006
+precession~\citep{capitaine2003,hilton2006} and the IAU~2000A nutation
+\citep{mathews2002}, as developed series~\citep{capitaine2006}:
+\begin{equation}
+X = \sum_{j=0}^{5} a_j T^j + \sum_{j=0}^{4} T^j \sum_{k} \left[ a^{(s)}_{jk}\sin\Phi_k + a^{(c)}_{jk}\cos\Phi_k \right],
+\qquad \Phi_k=\sum_{i=1}^{14} N_{ki}\,F_i(T),
+\label{eq:series}
+\end{equation}
+and likewise for $Y$ and for $s+XY/2$. The $F_i$ are the five Delaunay arguments
+$l,l',F,D,\Omega$ \citep{simon1994}, the mean longitudes of Mercury to Neptune,
+and the general precession in longitude~\citep[eqs.~5.43--5.44]{iers2010}. We
+generate the coefficient tables (1311 distinct frequencies, 4079 sine and cosine
+terms) from the SOFA sources of \texttt{iauXy06} and \texttt{iauS06} (release
+2023-10-11) and store them with the package. The observed pole offsets are added:
+$X\to X+\delta X$, $Y\to Y+\delta Y$.
+
+Evaluating \eqref{eq:series} means summing 4079 terms per instant. $X$, $Y$, $s$
+change slowly (the fastest terms with appreciable amplitude have periods of days),
+so we evaluate them on an hourly TT grid. Grid values are cached for the process,
+and \eqref{eq:lagrange} interpolates between them with step \SI{1}{h}. The
+interpolation error, measured against the series over a year, is \SI{0.0009}{\micro\arcsecond}.
+
+\paragraph{Earth rotation angle.} With $D_U$ the UT1 days since J2000.0,
+\begin{equation}
+\theta = 2\pi\,\bigl(0.7790572732640 + 1.00273781191135448\,D_U\bigr),
+\end{equation}
+evaluated as the fraction of the two-part date plus $0.00273781191135448\,D_U$
+to keep precision.
+
+\paragraph{Polar motion.} With the TIO locator $s'=-\SI{47}{\micro\arcsecond}\;T$,
+\begin{equation}
+\mathsf W = \R1(-y_p)\,\R2(-x_p)\,\R3(s').
+\end{equation}
+
+\paragraph{Velocities.} The intermediate frame after $\R3(\theta)\mathsf C$ (the
+TIRS) rotates with angular velocity $\vect\omega=\omega\hat{\vect z}$,
+$\omega=2\pi\times1.00273781191135448/\SI{86400}{s}$. Velocities transform as
+\begin{equation}
+\vect v_\mathrm{ITRS} = \mathsf W\left[\R3(\theta)\mathsf C\,\vect v_\mathrm{GCRS} - \vect\omega\times\vect r_\mathrm{TIRS}\right],
+\end{equation}
+where $\vect r_\mathrm{TIRS}=\R3(\theta)\mathsf C\,\vect r_\mathrm{GCRS}$. The rates
+of $\mathsf C$ and $\mathsf W$ (below \SI{e-11}{rad/s}) are neglected.
+
+\subsection{TEME}
+SGP4 states are in the true equator, mean equinox (TEME) frame of date. Its
+relation to the pseudo-Earth-fixed (PEF) frame is defined through the IAU~1982
+mean sidereal time~\citep{aoki1982,vallado2006}:
+\begin{align}
+\vect r_\mathrm{ITRS} &= \mathsf W_0\,\R3(\mathrm{GMST82})\,\vect r_\mathrm{TEME},\qquad \mathsf W_0=\R1(-y_p)\R2(-x_p),\\
+\mathrm{GMST82} &= \tfrac{2\pi}{86400}\bigl[\,24110.54841 + 8640184.812866\,T_U + 0.093104\,T_U^2 - 6.2\times10^{-6}\,T_U^3\bigr]\nonumber\\
+&\quad + 2\pi\,\mathrm{frac}\bigl(J_\mathrm{UT1}+\tfrac12\bigr),
+\end{align}
+with $T_U$ the UT1 centuries since J2000.0 and the second term the fraction of
+the UT1 day from midnight. The time argument is UT1 here, not TT. The satellite's
+GCRS position is
+\begin{equation}
+\vect r_\mathrm{GCRS} = \mathsf C\T\R3(-\theta)\,\mathsf W\T\,\mathsf W_0\,\R3(\mathrm{GMST82})\,\vect r_\mathrm{TEME}.
+\end{equation}
+$\mathsf W$ and $\mathsf W_0$ differ only by $\R3(s')$, so polar motion
+cancels for the satellite up to $\R3(-s')$, a rotation of about
+\SI{1}{\micro\arcsecond} at present. It does not cancel for the observer, which is where
+the previous code's omission showed (\cref{sec:inventory}). The same composition
+gives velocities, with the $\vect\omega\times\vect r$ term of the PEF; using the ERA
+rate there instead of the GMST82 rate changes LEO velocities by about \SI{0.05}{mm/s}.
+
+\subsection{EME2000 operator ephemerides}
+Starlink operator ephemerides are given in EME2000 (``MEME'', the mean equator
+and equinox of J2000.0). EME2000 is not the GCRS: the two differ by the IAU~2000
+frame bias~\citep{iers2010},
+\begin{equation}
+\vect r_\mathrm{EME2000} = \mathsf B\,\vect r_\mathrm{GCRS},\qquad
+\mathsf B = \R1(-\delta\epsilon_0)\,\R2(\delta\psi_0\sin\epsilon_0)\,\R3(\delta\alpha_0),
+\end{equation}
+with $\delta\psi_0=-\SI{0.041775}{\arcsecond}$,
+$\delta\epsilon_0=-\SI{0.0068192}{\arcsecond}$,
+$\delta\alpha_0=-\SI{0.0146}{\arcsecond}$ and
+$\epsilon_0=\SI{84381.448}{\arcsecond}$. We apply $\mathsf B\T$ to positions and
+velocities. Treating EME2000 as the GCRS displaces a LEO satellite by about
+\SI{0.7}{m}. Operator files and OMM records that declare a time scale other than UTC
+(TAI, GPS, TT, \dots) are now refused rather than misread; an unlabelled time is
+read as UTC, with a warning for operator files.
+
+\section{Observer and topocentric quantities}\label{sec:obs}
+
+\subsection{Site}
+A site at geodetic latitude $\phi$, east longitude $\lambda$ and ellipsoidal
+height $h$ on WGS84 ($a=\SI{6378.137}{km}$, $f=1/298.257223563$, $e^2=f(2-f)$) is
+at
+\begin{equation}
+\vect r_\mathrm{ITRS} = \begin{pmatrix} (N+h)\cos\phi\cos\lambda\\ (N+h)\cos\phi\sin\lambda\\ \bigl(N(1-e^2)+h\bigr)\sin\phi\end{pmatrix},
+\qquad N=\frac{a}{\sqrt{1-e^2\sin^2\phi}}.
+\end{equation}
+The inverse (satellite heights) uses three passes of Bowring's
+iteration~\citep{bowring1976}. The observer's GCRS position and velocity follow from \eqref{eq:c2t} with
+$\vect v_\mathrm{ITRS}=0$.
+
+\subsection{Topocentric direction, range and rates}
+With $\vect\rho=\vect r_\mathrm{sat}-\vect r_\mathrm{obs}$ and
+$\dot{\vect\rho}=\vect v_\mathrm{sat}-\vect v_\mathrm{obs}$ in the GCRS,
+\begin{equation}
+\alpha=\operatorname{atan2}(\rho_y,\rho_x),\quad
+\delta=\operatorname{atan2}\bigl(\rho_z,\rho_{xy}\bigr),\quad
+\rho_{xy}=\sqrt{\rho_x^2+\rho_y^2}.
+\end{equation}
+The rates are analytic:
+\begin{equation}
+\dot\alpha\cos\delta = \frac{\rho_x\dot\rho_y-\rho_y\dot\rho_x}{\rho_{xy}\,|\vect\rho|},\qquad
+\dot\delta = \frac{\dot\rho_z|\vect\rho|^2 - \rho_z(\vect\rho\cdot\dot{\vect\rho})}{|\vect\rho|^2\rho_{xy}},\qquad
+\dot{|\vect\rho|} = \frac{\vect\rho\cdot\dot{\vect\rho}}{|\vect\rho|}.
+\end{equation}
+SatChecker reports $\dot\alpha\cos\delta$, not $\dot\alpha$. These rates replace
+finite differences of $\alpha$, which jumped by \SI{360}{\degree}
+across $\alpha=0$; the old code reported rates such as $-\SI{168}{\degree/s}$ there.
+Altitude and azimuth come from the ENU rotation of $\mathsf W\R3(\theta)\mathsf C\,\vect\rho$
+at $(\phi,\lambda)$. Satellite positions are geometric, as in the previous
+service: neither light time nor aberration is applied. They therefore differ from
+an astrometric position measured against catalogue stars, which corresponds to
+$\vect\rho(t)-(\vect v_\mathrm{sat}+\vect v_\oplus)\,\tau$ with $\tau=|\vect\rho|/c$. The
+$\vect v_\oplus$ part is annual aberration, up to \SI{20.5}{\arcsecond} at any range, and
+the $\vect v_\mathrm{sat}$ part is about \SI{5}{\arcsecond} at LEO. Comparisons with
+measured streak positions must account for both.
+
+\subsection{Light time}
+Optionally (library only), the satellite is taken at the time its light left it:
+\begin{equation}
+\tau_{n+1} = \frac{|\vect r_\mathrm{sat}(t-\tau_n)-\vect r_\mathrm{obs}(t)|}{c},\qquad \tau_0=0,
+\end{equation}
+iterated twice. The shift is about $v_\perp/c$, roughly \SI{5}{\arcsecond} for a LEO
+satellite moving at \SI{7.6}{km/s} across the line of sight.
+
+\section{Sun, Moon and illumination}\label{sec:bodies}
+
+\subsection{SPK type 2}
+JPL's DE440~\citep{park2021} is read directly from its SPK file~\citep{acton1996},
+memory-mapped. In a type-2 segment, each record covers an interval with midpoint
+$t_m$ and half-length $\Delta$ and holds Chebyshev coefficients
+$a^{(c)}_k$ for each coordinate $c$:
+\begin{equation}
+x_c(t)=\sum_{k=0}^{n-1}a^{(c)}_k T_k(u),\quad
+\dot x_c(t)=\frac{1}{\Delta}\sum_{k=0}^{n-1}a^{(c)}_k T'_k(u),\quad u=\frac{t-t_m}{\Delta},
+\end{equation}
+with $t$ in TDB seconds past J2000.0 and
+$T_{k+1}=2uT_k-T_{k-1}$, $T'_{k+1}=2T_k+2uT'_k-T'_{k-1}$. The Earth is the
+Earth--Moon barycentre (body~3 relative to the solar-system barycentre) plus
+body~399 relative to~3, and the Moon likewise with body~301. DE440's axes are
+the ICRF, so the differences are GCRS-oriented vectors.
+
+\subsection{The apparent geocentric Sun}
+\emph{Light time.} The vector from the geocentre at observation time $t$ to the Sun
+where its light left it is $\vect s=\vect r_\odot(t-\tau)-\vect r_\oplus(t)$,
+with $\tau=|\vect s|/c\approx\SI{491}{s}$ (barycentric DE440 vectors). Only the
+Sun moves with $\tau$, so from the geometric vector $\vect s_0$ one Newton step
+gives
+\begin{equation}
+\tau = \frac{|\vect s_0|/c}{1+\hat{\vect s}_0\cdot\vect v_\odot/c},
+\end{equation}
+after which the ephemeris is evaluated once more at $t-\tau$; the residual in
+$\tau$ is below \SI{1}{ns}. The Sun moves only about \SI{12}{m/s} about the
+barycentre, so light time alone turns its direction by just \SI{0.007}{\arcsecond}.
+
+\emph{Aberration.} In the geocentric frame sunlight arrives from the apparent
+direction, displaced by the Earth's barycentric velocity $\vect v_\oplus$
+(annual aberration). To first order in $\vect\beta=\vect v_\oplus/c$,
+\begin{equation}
+\hat{\vect s}_\mathrm{app} \propto \hat{\vect s} + \vect\beta - \hat{\vect s}\,(\hat{\vect s}\cdot\vect\beta),
+\end{equation}
+within \SI{e-4}{\arcsecond} of SOFA \texttt{iauAb}. The shadow axis in the GCRS and
+the phase angle follow this apparent direction, so it is used for both, and for
+the solar elevation. It differs from the geometric direction that the old code
+used by \SI{20.8}{\arcsecond}, which moves the shadow boundary by \SI{0.69}{km} at
+LEO radius (about \SI{0.09}{s} in eclipse entry or exit) and by \SI{3.5}{km} at
+\SI{35087}{km} (about \SI{1}{s}). The observer's diurnal aberration
+($\le\SI{0.3}{\arcsecond}$) is not applied to the topocentric Sun.
+
+\subsection{Illumination and phase angle}
+A satellite at $\vect r$ is in shadow when it is behind the plane through the
+geocentre perpendicular to the Sun direction and within the Earth's cylindrical shadow,
+\begin{equation}
+\vect r\cdot\hat{\vect s}<0 \quad\text{and}\quad |\vect r-(\vect r\cdot\hat{\vect s})\hat{\vect s}|<R_\mathrm{sh},\qquad R_\mathrm{sh}=\SI{6370}{km},
+\end{equation}
+the model SatChecker used before. The phase angle (Sun--satellite--observer) is
+$\arccos\bigl[(\vect s-\vect r)\cdot(-\hat{\vect\rho})/|\vect s-\vect r|\bigr]$.
+
+\section{Implementation and performance}\label{sec:perf}
+
+The package is about 1,900 lines of Python and NumPy, with \texttt{sgp4} as its only
+other run-time dependency. Five choices account for its speed:
+\begin{itemize}
+\item everything is vectorised over instants;
+\item the CIP is evaluated on the cached hourly grid;
+\item all five EOP columns are interpolated at once;
+\item Earth-rotation matrices are cached on each \texttt{Epoch}, and in a small
+least-recently-used cache for short epochs that recur, as when the FOV service
+treats one satellite at a time at the same instants;
+\item FOV batches screen all satellites in one \texttt{SatrecArray} call.
+\end{itemize}
+For the screen, positions are propagated with UTC arguments. This equals the
+elapsed-TT propagation unless a leap second falls between an element set's epoch
+and the request; such satellites are propagated individually. Full observations
+(velocities, rates, alt/az, illumination) are computed only for satellites in
+the field.
+
+\Cref{tab:bench} compares the old and new code on SatChecker's benchmark suite
+and on catalogue-scale runs. The two exceptions are microsecond-level: a cache
+hit of \texttt{get\_earth\_sun\_positions} (\SI{0.22}{\micro s} against
+\SI{0.06}{\micro s}), and \texttt{icrf2radec}, whose code is unchanged and whose
+difference is within run-to-run noise.
+
+\begin{table}[t]
+\centering\small
+\caption{Mean run times, old (Skyfield) and new code, on the same machine.
+Repository rows are SatChecker's \texttt{tests/benchmark}; the other rows use
+1,000 catalogue TLEs seen from CTIO.}\label{tab:bench}
+\begin{tabular}{lrrr}
+\toprule
+Benchmark & Old & New & Speed-up\\
+\midrule
+\texttt{tle\_to\_icrf\_state} & \SI{1.93}{ms} & \SI{0.091}{ms} & 21\\
+\texttt{jd\_to\_gst} & \SI{0.31}{ms} & \SI{0.073}{ms} & 4.2\\
+FOV strategy, one satellite & \SI{0.53}{ms} & \SI{0.19}{ms} & 2.7\\
+Ephemeris strategy, one instant & \SI{1.51}{ms} & \SI{0.70}{ms} & 2.2\\
+\texttt{is\_illuminated} & \SI{5.4}{\micro s} & \SI{1.9}{\micro s} & 2.9\\
+\texttt{get\_phase\_angle} & \SI{4.5}{\micro s} & \SI{3.0}{\micro s} & 1.5\\
+Horizon search, complete & \SI{3.10}{ms} & \SI{2.14}{ms} & 1.45\\
+Full single-position pipeline & \SI{0.165}{ms} & \SI{0.158}{ms} & 1.05\\
+\texttt{get\_earth\_sun\_positions} (cache hit) & \SI{0.06}{\micro s} & \SI{0.22}{\micro s} & 0.25\\
+\midrule
+Ephemeris, 1 instant & \SI{1.48}{ms} & \SI{0.70}{ms} & 2.1\\
+Ephemeris, 100 instants & \SI{138}{ms} & \SI{2.2}{ms} & 63\\
+Ephemeris, 1,000 instants & \SI{3.24}{s} & \SI{27}{ms} & 118\\
+FOV, $1000\times30$, \SI{5}{\degree} field & \SI{122}{ms} & \SI{22}{ms} & 5.5\\
+FOV, $1000\times300$, \SI{5}{\degree} field & \SI{318}{ms} & \SI{178}{ms} & 1.8\\
+FOV, $1000\times30$, \SI{180}{\degree} field & \SI{400}{ms} & \SI{206}{ms} & 1.9\\
+FOV, $1000\times300$, \SI{180}{\degree} field & \SI{2.59}{s} & \SI{1.07}{s} & 2.4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Validation}\label{sec:valid}
+
+\Cref{tab:valid} lists the unit tests against independent implementations
+(pyerfa~\citep{sofa}, astropy~\citep{astropy2022} and jplephem, used only in
+tests). The remaining differences are at the level of the references' own
+floating-point rounding.
+
+\begin{table}[t]
+\centering\small
+\caption{Validation of \texttt{api.astro} against independent references.}\label{tab:valid}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X l l}
+\toprule
+Quantity & Reference & Largest difference\\
+\midrule
+UTC$\to$TAI$\to$UTC, leap days and 1961--1971 & ERFA \texttt{utctai} & $<\SI{1}{ns}$\\
+$X$, $Y$, $s$ from the series & ERFA \texttt{xy06}, \texttt{s06} & $<\SI{0.01}{\micro\arcsecond}$\\
+Hourly-grid interpolation of $X$, $Y$, $s$ & the series & \SI{0.0009}{\micro\arcsecond}\\
+$X$, $Y$ against the IAU 2006/2000A matrix & ERFA \texttt{xys06a} & \SI{2.1}{\micro\arcsecond}\\
+GCRS$\to$ITRS matrix & ERFA \texttt{c2tcio} & \num{1e-14}\\
+ERA, GMST82, bias, polar-motion matrix & ERFA & rounding\\
+TEME$\to$GCRS of SGP4 states & astropy & \SI{1}{cm}\\
+Observer GCRS & astropy & \SI{5}{mm}\\
+Geodetic$\leftrightarrow$ITRS & ERFA \texttt{gd2gc}, \texttt{gc2gd} & $<\SI{1}{\micro m}$\\
+DE440 Sun, Earth; Moon & jplephem & \SI{0.014}{mm}, \SI{0.013}{mm}; \SI{1.0}{mm}\\
+Topocentric $\alpha$, $\delta$ & astropy, same EOP & \SI{5}{mas}\\
+Aberration of the apparent Sun & ERFA \texttt{ab} & \SI{e-4}{\arcsecond}\\
+Apparent Sun, end to end & astropy \texttt{get\_sun} & $<\SI{0.1}{\arcsecond}$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{The SatChecker audit, repeated.} We re-ran the earlier audit's inputs
+through the new code: 521 objects with their returned element sets, from 72 FOV
+queries on twelve dates between 2019 and 2025 at three sites. The reference is
+SGP4 with astropy's TEME$\to$GCRS and IERS EOP. Reading the Julian dates as UTC,
+the new code agrees with the reference to a median of \SI{0.3}{mas} and at most
+\SI{3.8}{mas}; the deployed code had a median residual of \SI{3.66}{\arcsecond}
+under the same reading. Read as UT1, the largest difference is \SI{71}{mas}
+(at \SI{418}{km} range). This is the difference between our 4-point Lagrange
+interpolation of UT1$-$UTC and astropy's linear one, at most \SI{28}{\micro s}.
+
+\paragraph{GPS truth.} For six GPS satellites seen from CTIO on 2025-03-15, we
+compared the new code's directions with IGS final orbits, read in GPS time and
+converted with $\mathrm{TAI}=\mathrm{GPS}+\SI{19}{s}$. They match the error of
+the element sets themselves, measured by propagating the same TLE at the correct
+instant, to within \SI{0.8}{mas}, whether the request was sent as UTC or UT1
+(median \SI{19.24}{\arcsecond}). The deployed code was off by up to
+\SI{1.4}{\arcsecond} more for UTC requests.
+
+\paragraph{Today's case.} For the 2026-12-28 CTIO query of the audit,
+STARLINK-4162 (\SI{510}{km}) differs from the reference by \SI{0.002}{\arcsecond}
+in the new code and by \SI{398.6}{\arcsecond} in the deployed one.
+
+\paragraph{Against Skyfield with the same EOP.} Over 40 element sets, three
+sites and 61 instants, the new and Skyfield-based codes, both given IERS EOP,
+differ by at most \SI{4.76}{\arcsecond} in topocentric direction. All of it comes
+from polar motion at the observer (4.5--\SI{14}{m}), which Skyfield had not
+applied. Satellite GCRS positions agree to \SI{0.52}{m}. Phase angles differ by up
+to \SI{0.0059}{\degree} and solar elevations by up to \SI{20.5}{\arcsecond}, the
+aberration of the apparent Sun, which the old code did not apply. The illumination
+flags are identical in all cases.
+
+\section{Error inventory}\label{sec:inventory}
+
+\Cref{tab:inventory} lists the errors found in the old code, each measured with
+an independent ERFA and SGP4 reference by applying it the way the old code did.
+The LEO case is STARLINK-4162 at the peak of its highest pass over Rubin on
+2026-12-28 (range \SI{481}{km}, elevation \SI{77.5}{\degree}). The GEO-like case
+is SYNCOM~1 (1.16 revolutions per day, \SI{35087}{km} from the geocentre) at
+\SI{29243}{km} range. All are fixed on the branch.
+
+The listed errors sat on different paths. Errors 1, 4 and 9 were in helper
+functions for observer and alt/az conversions, not on the main RA/Dec path,
+which went through Skyfield. Errors 5 and 7 affected every position the
+deployed service returned. The WGS84-instead-of-WGS72 constants in TLE fitting
+are not in the table because they are not a single offset: for the same
+elements, the two constant sets give positions \SI{17}{m} apart at epoch,
+\SIrange{24}{49}{m} within a day and \SI{88}{m} after three days.
+
+\begin{table}[t]
+\centering\small
+\caption{Time and frame errors in the previous code, as topocentric angle and
+displacement at LEO (\SI{481}{km}) and GEO-like (\SI{29243}{km}) range.}\label{tab:inventory}
+\begin{tabularx}{\linewidth}{r>{\raggedright\arraybackslash}X r r r}
+\toprule
+\# & Error & Time & LEO & GEO\\
+\midrule
+1 & \texttt{itrs\_to\_gcrs}: GAST rotation only, no precession--nutation or bias & -- & \SI{11524}{\arcsecond} (\SI{26.9}{km}) & \SI{182}{\arcsecond}\\
+2 & Leap second between epoch and request not counted & \SI{1}{s} & \SI{3271}{\arcsecond} & \SI{24.7}{\arcsecond}\\
+3 & OMM epoch truncated to whole seconds & $\le\SI{1}{s}$ & $\le\SI{3271}{\arcsecond}$ & $\le\SI{24.7}{\arcsecond}$\\
+4 & \texttt{ecef\_to\_itrs} divides $x$ by $1+f$ & -- & \SI{2296}{\arcsecond} (\SI{6.1}{km}) & \SI{21.3}{\arcsecond}\\
+5 & Skyfield~1.53 built-in UT1$-$UTC & \SI{0.251}{s} & \SI{821}{\arcsecond} & \SI{6.2}{\arcsecond}\\
+6 & Generated TLE epoch: UT1 stored as UTC & \SI{0.119}{s} & \SI{391}{\arcsecond} & \SI{2.9}{\arcsecond}\\
+7 & Input Julian date read as UT1 when it is UTC & \SI{0.119}{s} & \SI{377}{\arcsecond} & \SI{2.6}{\arcsecond}\\
+8 & Krogh path reads the same date as UTC & \SI{0.119}{s} & \SI{377}{\arcsecond} & \SI{2.6}{\arcsecond}\\
+9 & GAST as GMST $+\Delta\psi$, not $+$ equation of the equinoxes & \SI{59}{ms} & \SI{10.0}{\arcsecond} & \SI{0.17}{\arcsecond}\\
+10 & No polar motion at the observer & -- & \SI{4.8}{\arcsecond} & \SI{0.072}{\arcsecond}\\
+11 & Returned Julian date rounded to \SI{e-8}{d} & \SI{0.43}{ms} & \SI{1.4}{\arcsecond} & \SI{0.011}{\arcsecond}\\
+12 & EME2000 used as GCRS (no frame bias) & -- & \SI{0.30}{\arcsecond} & \SI{0.021}{\arcsecond}\\
+13 & Single-float Julian date & \SI{20}{\micro s} & \SI{0.065}{\arcsecond} & \SI{0.0005}{\arcsecond}\\
+14 & Geometric Sun, not apparent (\SI{20.8}{\arcsecond}; light time alone \SI{0.007}{\arcsecond}) & -- & shadow edge \SI{0.69}{km} & \SI{3.5}{km}\\
+15 & TT for TDB at the ephemeris & \SI{1.7}{ms} & Moon \SI{0.9}{mas} & --\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Three further defects are not position offsets and are not in the table. RA
+rates jumped at $\alpha=0$. UVW covariances were added to inertial states
+unrotated. The TLE fit's seed elements came from the GCRS state, not the TEME
+state, which slows convergence but does not change the result.
+
+\section{Discussion}
+
+\paragraph{Which time scale.} UT1 remains the default input scale so that
+existing clients get the same interpretation, now with correct UT1$-$UTC. Most
+observational metadata are UTC, and $|\mathrm{UT1}-\mathrm{UTC}|$ can approach
+\SI{0.9}{s}, the limit kept by leap seconds. Clients that convert a FITS \texttt{DATE-OBS} should therefore pass
+\texttt{time\_scale=utc}. Every response now states the scale it used.
+
+\paragraph{What dominates the error now.} With the time and frame errors removed,
+the error budget of a SatChecker position is that of the element set: tens of
+arcseconds for GPS TLEs and much more for LEO objects days from their epoch. The
+largest remaining modelling choice is that positions are geometric: an
+astrometric position against catalogue stars differs by the annual aberration
+(up to \SI{20.5}{\arcsecond}) and the satellite's light-time motion (about
+\SI{5}{\arcsecond} at LEO). The library offers light time; neither correction is
+yet exposed in the API.
+
+\paragraph{Limits.} The sub-daily ocean-tide and libration variations of UT1 and
+the pole (IERS Conventions ch.~5 and 8) are not applied; they move an observer by
+centimetres. Nutation rates and the rate of polar motion are neglected in
+velocities (below \num{e-11}\,rad/s). The Earth's shadow is cylindrical, without
+penumbra. The DE440 file covers 1550--2650. Predicted EOP become less accurate the further
+they are extrapolated; the API flags them.
+
+\begingroup
+\small
+\begin{thebibliography}{99}
+\bibitem[Acton(1996)]{acton1996} Acton, C.~H. 1996, Ancillary data services of NASA's Navigation and Ancillary Information Facility, Planetary and Space Science, 44, 65--70, \url{https://doi.org/10.1016/0032-0633(95)00107-7}.
+\bibitem[Aoki et al.(1982)]{aoki1982} Aoki, S., Guinot, B., Kaplan, G.~H., Kinoshita, H., McCarthy, D.~D., \& Seidelmann, P.~K. 1982, The new definition of universal time, Astronomy \& Astrophysics, 105, 359.
+\bibitem[Astropy Collaboration(2022)]{astropy2022} Astropy Collaboration 2022, The Astropy Project: sustaining and growing a community-oriented open-source project and the latest major release (v5.0) of the core package, Astrophysical Journal, 935, 167, \url{https://doi.org/10.3847/1538-4357/ac7c74}.
+\bibitem[Bowring(1976)]{bowring1976} Bowring, B.~R. 1976, Transformation from spatial to geographical coordinates, Survey Review, 23, 323--327, \url{https://doi.org/10.1179/sre.1976.23.181.323}.
+\bibitem[Capitaine et al.(2003)]{capitaine2003} Capitaine, N., Wallace, P.~T., \& Chapront, J. 2003, Expressions for IAU 2000 precession quantities, Astronomy \& Astrophysics, 412, 567--586, \url{https://doi.org/10.1051/0004-6361:20031539}.
+\bibitem[Capitaine \& Wallace(2006)]{capitaine2006} Capitaine, N., \& Wallace, P.~T. 2006, High precision methods for locating the celestial intermediate pole and origin, Astronomy \& Astrophysics, 450, 855--872, \url{https://doi.org/10.1051/0004-6361:20054550}.
+\bibitem[Hilton et al.(2006)]{hilton2006} Hilton, J.~L., Capitaine, N., Chapront, J., et al. 2006, Report of the International Astronomical Union Division I Working Group on Precession and the Ecliptic, Celestial Mechanics and Dynamical Astronomy, 94, 351--367, \url{https://doi.org/10.1007/s10569-006-0001-2}; correction: 2021, 133, \url{https://doi.org/10.1007/s10569-020-09998-w}.
+\bibitem[Hoots \& Roehrich(1980)]{hoots1980} Hoots, F.~R., \& Roehrich, R.~L. 1980, Models for Propagation of NORAD Element Sets, Spacetrack Report No.~3, Aerospace Defense Command.
+\bibitem[Kaplan(2005)]{kaplan2005} Kaplan, G.~H. 2005, The IAU Resolutions on Astronomical Reference Systems, Time Scales, and Earth Rotation Models, U.S. Naval Observatory Circular No.~179.
+\bibitem[Mathews et al.(2002)]{mathews2002} Mathews, P.~M., Herring, T.~A., \& Buffett, B.~A. 2002, Modeling of nutation and precession: new nutation series for nonrigid Earth and insights into the Earth's interior, Journal of Geophysical Research, 107(B4), 2068, \url{https://doi.org/10.1029/2001JB000390}.
+\bibitem[Park et al.(2021)]{park2021} Park, R.~S., Folkner, W.~M., Williams, J.~G., \& Boggs, D.~H. 2021, The JPL Planetary and Lunar Ephemerides DE440 and DE441, Astronomical Journal, 161, 105, \url{https://doi.org/10.3847/1538-3881/abd414}.
+\bibitem[Petit \& Luzum(2010)]{iers2010} Petit, G., \& Luzum, B. (eds.) 2010, IERS Conventions (2010), IERS Technical Note No.~36, Frankfurt am Main: Verlag des Bundesamts f\"ur Kartographie und Geod\"asie.
+\bibitem[Rhodes(2019)]{skyfield} Rhodes, B. 2019, Skyfield: High precision research-grade positions for planets and Earth satellites generator, Astrophysics Source Code Library, ascl:1907.024.
+\bibitem[Simon et al.(1994)]{simon1994} Simon, J.~L., Bretagnon, P., Chapront, J., Chapront-Touz\'e, M., Francou, G., \& Laskar, J. 1994, Numerical expressions for precession formulae and mean elements for the Moon and the planets, Astronomy \& Astrophysics, 282, 663--683.
+\bibitem[IAU SOFA Board(2023)]{sofa} IAU SOFA Board 2023, IAU SOFA Software Collection, release 2023-10-11, \url{http://www.iausofa.org}; pyerfa, the Python wrapper of its ERFA derivative.
+\bibitem[Vallado et al.(2006)]{vallado2006} Vallado, D.~A., Crawford, P., Hujsak, R., \& Kelso, T.~S. 2006, Revisiting Spacetrack Report \#3, AIAA/AAS Astrodynamics Specialist Conference, AIAA 2006-6753, \url{https://doi.org/10.2514/6.2006-6753}.
+\end{thebibliography}
+\endgroup
+
+\end{document}

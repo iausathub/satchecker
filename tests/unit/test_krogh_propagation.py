@@ -1,4 +1,5 @@
 # ruff: noqa: S101
+import numpy as np
 import pytest
 from tests.conftest import FakeEphemerisRepository
 
@@ -75,10 +76,14 @@ def test_propagated_position_has_valid_ra_dec(loaded_krogh_strategy):
         latitude=OBSERVER_LAT,
         longitude=OBSERVER_LON,
         elevation=OBSERVER_ELEV,
+        time_scale="utc",  # TEST_JD is a UTC date
     )
     pos = results[0]
-    assert pos.ra == pytest.approx(312.6525015, rel=1e-7)
-    assert pos.dec == pytest.approx(-0.9114941, rel=1e-7)
+    # The MEME (EME2000) states now get the 23 mas frame bias to GCRS; at the
+    # tabulated epochs the result agrees with r_GCRS - observer_GCRS from
+    # astropy to < 10 mas.
+    assert pos.ra == pytest.approx(312.65244599, rel=1e-7)
+    assert pos.dec == pytest.approx(-0.91146877, rel=1e-7)
 
 
 def test_satellite_overhead_at_sub_satellite_point(loaded_krogh_strategy):
@@ -118,19 +123,32 @@ def test_covariance_is_returned(loaded_krogh_strategy):
         latitude=OBSERVER_LAT,
         longitude=OBSERVER_LON,
         elevation=OBSERVER_ELEV,
+        time_scale="utc",
     )
     cov = results[0].covariance
     assert cov is not None
     assert cov.shape == (6, 6)
-    # assert actual values are close to the expected values
-    assert cov[0, 0] == pytest.approx(1.7559586242244689e-06, rel=1e-8)
-    assert cov[0, 1] == pytest.approx(-3.859641286516257e-06, rel=1e-8)
-    assert cov[0, 2] == pytest.approx(0.0, abs=1e-8)
-    assert cov[0, 3] == pytest.approx(0.0, abs=1e-8)
-    assert cov[0, 4] == pytest.approx(0.0, abs=1e-8)
-    assert cov[0, 5] == pytest.approx(0.0, abs=1e-8)
-    assert cov[1, 0] == pytest.approx(-3.859641286516257e-06, rel=1e-8)
-    assert cov[1, 1] == pytest.approx(1.6439354304807393e-05, rel=1e-8)
+    # The operator covariance (UVW) is rotated into the inertial frame of the
+    # states before the sigma points are formed, so the topocentric
+    # covariance is full rather than block-sparse.
+    assert cov[0, 0] == pytest.approx(3.643418586040759e-06, rel=1e-6)
+    assert cov[0, 1] == pytest.approx(4.533631914522981e-06, rel=1e-6)
+    assert cov[1, 1] == pytest.approx(8.360452982716605e-06, rel=1e-6)
+    assert np.allclose(cov, cov.T)
+    assert np.all(np.linalg.eigvalsh(cov) > -1e-15)
+
+
+def test_uvw_covariance_rotation_preserves_eigenvalues():
+    """The UVW -> inertial rotation is orthogonal and maps U onto r."""
+    from api.utils.interpolation_utils import uvw_to_inertial_covariance
+
+    r = np.array([[7000.0, 100.0, -300.0]])
+    v = np.array([[0.1, 7.5, 0.4]])
+    cov = np.diag([1.0, 4.0, 9.0, 0.01, 0.04, 0.09])[None]
+    out = uvw_to_inertial_covariance(cov, r, v)[0]
+    assert np.allclose(np.linalg.eigvalsh(out), np.linalg.eigvalsh(cov[0]))
+    u = r[0] / np.linalg.norm(r[0])
+    assert u @ out[:3, :3] @ u == pytest.approx(1.0)
 
 
 def test_raises_without_loaded_ephemeris():

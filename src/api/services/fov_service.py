@@ -9,7 +9,6 @@ import numpy as np
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from celery import chord, group
-from skyfield.api import wgs84
 
 from api.adapters.repositories.ephemeris_repository import AbstractEphemerisRepository
 from api.adapters.repositories.orbital_elements_repository import (
@@ -21,6 +20,8 @@ from api.adapters.repositories.tle_repository import (
     AbstractTLERepository,
     SqlAlchemyTLERepository,
 )
+from api.astro import Epoch, Geometry, Site, bodies, observe
+from api.astro.eop import time_system_info
 from api.domain.models.orbital_elements import OrbitalElements
 from api.domain.models.tdm_prediction_point import TdmPredictionPoint
 from api.domain.models.tle import TLE
@@ -36,6 +37,7 @@ from api.services.tasks.fov_tasks import (
     refine_with_ephemeris_task,
 )
 from api.utils import coordinate_systems, output_utils
+from api.utils.coordinate_systems import shadow_mask
 from api.utils.orbital_data_utils import ORBITAL_ELEMENTS_CUTOFF
 from api.utils.propagation_strategies import (
     FOVParallelPropagationStrategy,
@@ -43,8 +45,11 @@ from api.utils.propagation_strategies import (
     satellite_position_fov,
     # FOVPropagationStrategy,
 )
-from api.utils.skyfield_loader import load
-from api.utils.time_utils import astropy_time_to_datetime_utc, ensure_datetime
+from api.utils.time_utils import (
+    astropy_time_to_datetime_utc,
+    ensure_datetime,
+    utc_datetime,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +125,7 @@ def get_satellite_passes_in_fov_async(
         return cached_data
 
     time_param = mid_obs_time_jd if mid_obs_time_jd is not None else start_time_jd
+    time_scale = time_param.scale  # the scale the request's dates were given in
 
     orbital_data: list[TLE] | list[OrbitalElements]
     if time_param < ORBITAL_ELEMENTS_CUTOFF:
@@ -178,6 +184,7 @@ def get_satellite_passes_in_fov_async(
         "include_orbital_data": include_orbital_data,
         "convert_omm_to_tle": convert_omm_to_tle,
         "illuminated_only": illuminated_only,
+        "time_scale": time_scale,
     }
 
     batch_tasks = []
@@ -215,6 +222,7 @@ def get_satellite_passes_in_fov_async(
         group_by=group_by,
         orbital_data_time=orbital_data_time,
         jd_times=jd_times_list,
+        time_scale=time_scale,
     )
     if not tle_only:
         callback = callback | refine_with_ephemeris_task.s(
@@ -225,6 +233,7 @@ def get_satellite_passes_in_fov_async(
             ra=float(ra),
             dec=float(dec),
             fov_radius=float(fov_radius),
+            time_scale=time_scale,
         )
 
     if FOV_RESULT_STORE_IN_DB:
@@ -356,6 +365,7 @@ def get_satellite_passes_in_fov(
         return cached_data
 
     time_param = mid_obs_time_jd if mid_obs_time_jd is not None else start_time_jd
+    time_scale = time_param.scale  # the scale the request's dates were given in
 
     orbital_data: list[TLE] | list[OrbitalElements]
     # if time_param is before 2026-07-08 use TLEs, otherwise use orbital elements
@@ -409,6 +419,7 @@ def get_satellite_passes_in_fov(
                 include_orbital_data=include_orbital_data,
                 convert_omm_to_tle=convert_omm_to_tle,
                 illuminated_only=illuminated_only,
+                time_scale=time_scale,
             )
             satellites_processed += non_starlink_processed
 
@@ -435,6 +446,9 @@ def get_satellite_passes_in_fov(
         points_in_fov,
         jd_times,
         count,
+    )
+    performance_metrics["time_system"] = time_system_info(
+        Epoch.from_jd(np.asarray(jd_times), time_scale), time_scale
     )
 
     # Before returning results, log any None values
@@ -490,6 +504,7 @@ def get_satellite_passes_in_fov(
                     location.lat.value,
                     location.lon.value,
                     location.height.value,
+                    time_scale=time_scale,
                 )
                 logger.info(
                     f"Propagated {len(positions)} positions for satellite {norad_id}"
@@ -523,7 +538,11 @@ def get_satellite_passes_in_fov(
                                 orbital_data_source="ephemeris",
                             )
 
-                            replacement_results.append(updated_pos._asdict())
+                            entry = updated_pos._asdict()
+                            entry["date_time"] = utc_datetime(
+                                pos.julian_date, time_scale
+                            )
+                            replacement_results.append(entry)
 
                 # Replace all TLE results for this norad_id
                 # with ephemeris results
@@ -550,6 +569,7 @@ def get_satellite_passes_in_fov(
             api_source,
             api_version,
             group_by,
+            time_scale=time_scale,
         )
         logger.debug("Successfully formatted results to JSON")
     except Exception as e:
@@ -768,52 +788,44 @@ def get_satellites_above_horizon(
         )
     data_retrieval_time = python_time.time() - data_start
 
-    # Set up time and observer
-    ts = load.timescale()
-    t = ts.ut1_jd([time_jd.jd])  # Single time point
-    curr_pos = wgs84.latlon(
-        location.lat.value, location.lon.value, location.height.value
+    # One instant, one site: the Earth orientation and the Sun are computed
+    # once and every satellite is then one SGP4 call and a few dot products.
+    epoch = coordinate_systems.as_epoch(time_jd)
+    epoch_scale = getattr(time_jd, "scale", "ut1")
+    geometry = Geometry.at(
+        Site(location.lat.value, location.lon.value, location.height.value), epoch
     )
+    sun_geo = bodies.apparent_sun(epoch) if illuminated_only else None
+    date_time = epoch.to_datetime()[0]
 
     all_results = []
     satellites_processed = 0
     visible_satellites = 0
 
     for orbital_data_point in orbital_data:
+        satellites_processed += 1
         try:
-            satellite = orbital_data_point.to_earth_satellite(ts)
-            difference = satellite - curr_pos
-            topocentric = difference.at(t)
-
-            # Get altitude and azimuth
-            alt, az, distance = topocentric.altaz()
-
-            # Check if above minimum altitude and within range
-            if (
-                float(alt._degrees[0]) >= min_altitude
-                and min_range <= distance.km[0] <= max_range
-            ):
-                # Get position in RA/Dec
-                topocentricn = topocentric.position.km / np.linalg.norm(
-                    topocentric.position.km, axis=0
-                )
-                ra_sat, dec_sat = coordinate_systems.icrf2radec(topocentricn[:, 0])
-                if illuminated_only:
-                    sat_gcrs = satellite.at(t).position.km
-                    illuminated = coordinate_systems.is_illuminated(
-                        sat_gcrs[:, 0], time_jd.jd
-                    )
-                    if not illuminated:
-                        continue
-                position = {
-                    "ra": ra_sat,
-                    "dec": dec_sat,
-                    "altitude": float(alt._degrees[0]),
-                    "azimuth": float(az._degrees[0]),
+            obs = observe(orbital_data_point.to_sgp4_satellite(), geometry)
+            if obs.errors[0] != 0:
+                continue
+            alt, az = obs.alt_az
+            range_km = float(obs.range_km[0])
+            if alt[0] < min_altitude or not (min_range <= range_km <= max_range):
+                continue
+            if sun_geo is not None and not shadow_mask(obs.sat_gcrs, sun_geo)[0]:
+                continue
+            ra_sat, dec_sat = obs.radec
+            all_results.append(
+                {
+                    "ra": float(ra_sat[0]),
+                    "dec": float(dec_sat[0]),
+                    "altitude": float(alt[0]),
+                    "azimuth": float(az[0]),
                     "name": orbital_data_point.satellite.sat_name,
                     "norad_id": orbital_data_point.satellite.sat_number,
                     "julian_date": time_jd.jd,
-                    "range_km": float(distance.km[0]),
+                    "date_time": date_time,
+                    "range_km": range_km,
                     "orbital_data_epoch": output_utils.format_date(
                         orbital_data_point.epoch
                     ),
@@ -821,25 +833,14 @@ def get_satellites_above_horizon(
                         "tle" if isinstance(orbital_data_point, TLE) else "omm"
                     ),
                 }
-                all_results.append(position)
-                visible_satellites += 1
-
-            satellites_processed += 1
-
-            if satellites_processed % 100 == 0:
-                elapsed = python_time.time() - start_time
-                print(
-                    f"Processed {satellites_processed}/{count} satellites in {elapsed:.2f} seconds"  # noqa: E501
-                )
-                print(f"Found {visible_satellites} visible satellites so far")
-
-        except Exception as e:
-            print(
-                f"Error processing Satellite "
-                f"{orbital_data_point.satellite.sat_name}: {e}"
             )
-            satellites_processed += 1
-            continue
+            visible_satellites += 1
+        except Exception as e:
+            logger.warning(
+                "Error processing satellite %s: %s",
+                orbital_data_point.satellite.sat_name,
+                e,
+            )
 
     end_time = python_time.time()
     total_time = end_time - start_time
@@ -849,6 +850,7 @@ def get_satellites_above_horizon(
         "data_retrieval_time": round(data_retrieval_time, 3),
         "satellites_processed": satellites_processed,
         "visible_satellites": visible_satellites,
+        "time_system": time_system_info(epoch, epoch_scale),
     }
 
     result: dict[str, Any] = output_utils.fov_data_to_json(

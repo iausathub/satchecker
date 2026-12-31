@@ -154,7 +154,6 @@ seaborn==0.13.2
 setuptools==84.1.0
 sgp4==2.22
 six==1.16.0
-skyfield==1.53
 snakeviz==2.2.2
 snowballstemmer==2.2.0
 soupsieve==4.0

@@ -1,0 +1,22 @@
+benchmark,suite,old_ms,new_ms,speedup
+get_satellite_passes_in_fov_setup,repo tests/benchmark,0.008623,0.008336,1.034
+get_satellites_above_horizon_setup,repo tests/benchmark,0.03389,0.03483,0.9729
+icrf2radec,repo tests/benchmark,0.005172,0.005758,0.8983
+icrf2radec_unit_vector,repo tests/benchmark,0.003631,0.003742,0.9703
+jd_to_gst,repo tests/benchmark,0.3098,0.07313,4.237
+calculate_lst,repo tests/benchmark,0.0009639,0.001003,0.9612
+tle_to_icrf_state,repo tests/benchmark,1.927,0.0907,21.25
+skyfield_propagation,repo tests/benchmark,1.512,0.7025,2.152
+fov_propagation_strategy,repo tests/benchmark,0.5273,0.1936,2.724
+is_illuminated,repo tests/benchmark,0.00537,0.001858,2.89
+get_phase_angle,repo tests/benchmark,0.004464,0.002992,1.492
+get_earth_sun_positions,repo tests/benchmark,5.541e-05,0.0002186,0.2535
+full_satellite_position_calculation,repo tests/benchmark,0.1651,0.1575,1.048
+get_satellites_above_horizon_complete,repo tests/benchmark,3.102,2.139,1.45
+fov_batch_1000sat_30t (field radius 5 deg),"old vs new, 1000 catalogue TLEs",122.1,22.1,5.527
+fov_batch_1000sat_300t (field radius 5 deg),"old vs new, 1000 catalogue TLEs",318.2,178.3,1.785
+ephemeris_1t,"old vs new, 1000 catalogue TLEs",1.477,0.7015,2.106
+ephemeris_100t,"old vs new, 1000 catalogue TLEs",138.2,2.204,62.69
+ephemeris_1000t,"old vs new, 1000 catalogue TLEs",3238,27.43,118.1
+fov_batch_1000sat_30t (field radius 180 deg),"old vs new, 1000 catalogue TLEs",399.9,206.1,1.94
+fov_batch_1000sat_300t (field radius 180 deg),"old vs new, 1000 catalogue TLEs",2595,1072,2.42

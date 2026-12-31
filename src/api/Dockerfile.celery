@@ -5,17 +5,23 @@ WORKDIR /usr/src/app
 ENV PYTHONDONTWRITEBYTECODE 1
 ENV PYTHONUNBUFFERED 1
 ENV PYTHONPATH /usr/src/app
-ENV SKYFIELD_DATA_DIR=/app/skyfield-data
+ENV SATCHECKER_ASTRO_DATA_DIR=/app/astro-data
 ENV ASTROPY_SITES_JSON=/app/astropy-data/sites.json
 ENV ASTROPY_CACHE_DIR=/tmp/astropy_cache
 ENV SERVICE_NAME=celery
 
 RUN apt-get update && apt-get install -y curl \
     && pip install --upgrade pip \
-    && mkdir -p /app/skyfield-data /app/astropy-data \
-    && curl -sL -o /app/skyfield-data/de430t.bsp \
-    https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de430t.bsp \
-    && curl -sL -o /app/astropy-data/sites.json \
+    && mkdir -p /app/astro-data /app/astropy-data \
+    && curl -sfL -o /app/astro-data/de440.bsp \
+    https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440.bsp \
+    && curl -sfL -o /app/astro-data/finals2000A.all \
+    https://datacenter.iers.org/data/latestVersion/finals.all.iau2000.txt \
+    && curl -sfL -o /app/astro-data/Leap_Second.dat \
+    https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat \
+    && curl -sfL -o /app/astro-data/tai-utc.dat \
+    https://maia.usno.navy.mil/ser7/tai-utc.dat \
+    && curl -sfL -o /app/astropy-data/sites.json \
     https://www.astropy.org/astropy-data/coordinates/sites.json \
     && apt-get remove -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 
