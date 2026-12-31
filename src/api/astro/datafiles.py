@@ -16,8 +16,8 @@ files, each fetched from the organisation that publishes it:
                        planetary and lunar ephemeris (SPK, TDB, ICRF).
 =====================  ======================================================
 
-The files live in ``SATCHECKER_ASTRO_DATA_DIR`` (falling back to the old
-``SKYFIELD_DATA_DIR`` and then to the working directory).  A file that is
+The files live in ``SATCHECKER_ASTRO_DATA_DIR`` (or the legacy
+``SKYFIELD_DATA_DIR``), which must be set; see :func:`data_dir`.  A file that is
 missing is downloaded on first use; a file older than its refresh interval is
 re-downloaded at most once per interval and process, under a lock file, and
 the old copy is kept if every mirror fails.  Downloads go to a temporary name
@@ -85,12 +85,17 @@ _last_attempt: dict[str, float] = {}
 
 
 def data_dir() -> Path:
-    """Directory holding the astro data files (created if needed)."""
-    d = Path(
-        os.environ.get("SATCHECKER_ASTRO_DATA_DIR")
-        or os.environ.get("SKYFIELD_DATA_DIR")
-        or "."
+    """Directory holding the astro data files (created if needed).
+
+    Set by ``SATCHECKER_ASTRO_DATA_DIR`` (or the legacy ``SKYFIELD_DATA_DIR``);
+    required.
+    """
+    configured = os.environ.get("SATCHECKER_ASTRO_DATA_DIR") or os.environ.get(
+        "SKYFIELD_DATA_DIR"
     )
+    if not configured:
+        raise RuntimeError("SATCHECKER_ASTRO_DATA_DIR must be set.")
+    d = Path(configured)
     d.mkdir(parents=True, exist_ok=True)
     return d
 

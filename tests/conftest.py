@@ -1,5 +1,17 @@
 # noqa: I001
 import os
+
+# Must be set before importing api (create_app runs on import).
+os.environ.setdefault(
+    "SATCHECKER_ASTRO_DATA_DIR",
+    os.path.expanduser("~/.cache/satchecker-astro-data"),
+)
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI",
+    "postgresql://postgres:postgres@localhost:5432/test_satchecker",
+)
+os.environ["LOCAL_DB"] = "1"
+
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -36,12 +48,6 @@ from api.domain.models.satellite import Satellite
 from api.entrypoints.extensions import db as database
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
-
-if "SQLALCHEMY_DATABASE_URI" not in os.environ:
-    os.environ["SQLALCHEMY_DATABASE_URI"] = (
-        "postgresql://postgres:postgres@localhost:5432/test_satchecker"
-    )
-os.environ["LOCAL_DB"] = "1"
 
 
 def create_partitions(engine):
