@@ -263,7 +263,8 @@ def test_light_time_moves_leo_by_arcseconds():
 # JPL ephemeris
 # --------------------------------------------------------------------------
 def test_spk_matches_jplephem():
-    jplephem = pytest.importorskip("jplephem.spk")
+    import jplephem.spk as jplephem
+
     eph = bodies.ephemeris()
     kernel = jplephem.SPK.open(str(eph.path))
     tdb = np.linspace(2440000.5, 2470000.5, 50)

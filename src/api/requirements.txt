@@ -72,6 +72,7 @@ itsdangerous==2.2.0
 jedi==0.19.0
 Jinja2==3.1.6
 jmespath==1.0.1
+jplephem==2.18
 jq==1.8.0
 jsonschema==4.19.0
 jsonschema-specifications==2023.7.1

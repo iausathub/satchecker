@@ -234,7 +234,7 @@ Solar elevation differs from Skyfield's by 8–20.5″, because the Sun is now t
 
 ## 6. Validation
 
-Unit tests in `tests/unit/test_astro.py` (27 tests; pyerfa, astropy and jplephem are used only there):
+Unit tests in `tests/unit/test_astro.py` (27 tests; pyerfa, astropy and jplephem are used only there, and are all installed in CI so every row below actually runs):
 
 | Quantity | Reference | Agreement |
 | --- | --- | --- |
@@ -306,7 +306,7 @@ Where the speed comes from:
 
 ## 8. Deployment and migration notes
 
-- **Requirements:** `skyfield` is removed from `src/api/requirements.txt` and `src/data/requirements.txt`, and `jplephem` from the API's. `sgp4` and `numpy` are the only runtime dependencies of `api.astro`.
+- **Requirements:** `skyfield` is removed from `src/api/requirements.txt` and `src/data/requirements.txt`. `sgp4` and `numpy` are the only *runtime* dependencies of `api.astro`; `jplephem` is no longer a runtime dependency but remains in `src/api/requirements.txt` as a **test-only** dependency, because it is the independent reference the SPK reader is validated against in `tests/unit/test_astro.py` and CI must install it for that test to run.
 - **Data directory:** `SATCHECKER_ASTRO_DATA_DIR`, falling back to `SKYFIELD_DATA_DIR`, then the working directory. The API and Celery Dockerfiles download the four files into `/app/astro-data` at build time and set the variable. The data image copies `api/astro` and stores the IERS and USNO files in the same way, without DE440, which its jobs do not use. At run time the files refresh themselves (EOP daily, leap seconds weekly). If a download fails, the existing file is kept, with a warning in the logs and in `time_system.warnings` once the file is older than 30 days.
 - **Disk:** DE440 is 114 MB, replacing DE430t (128 MB). DE440s (32 MB, 1849–2150) would also do if disk matters; change `datafiles.DE440`.
 - **Clients:** nothing breaks. Clients that send UTC times should add `time_scale=utc`. The response gains the `time_system` key.
