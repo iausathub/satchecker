@@ -104,7 +104,8 @@ def _looks_valid(spec: DataFile, path: Path) -> bool:
     """Cheap sanity check of a downloaded file before it replaces the old one."""
     if path.stat().st_size < spec.min_bytes:
         return False
-    head = path.open("rb").read(8)
+    with path.open("rb") as f:
+        head = f.read(8)
     if spec.name.endswith(".bsp"):
         return head.startswith(b"DAF/SPK")
     return not head.lstrip().startswith(b"<")  # an HTML error page
