@@ -23,7 +23,7 @@ RUN mkdir -p /app/astro-data /app/astropy-data \
     https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat \
     && curl -sfL -o /app/astro-data/tai-utc.dat \
     https://maia.usno.navy.mil/ser7/tai-utc.dat \
-    && curl -sL -o /app/astropy-data/sites.json \
+    && curl -sfL -o /app/astropy-data/sites.json \
     https://www.astropy.org/astropy-data/coordinates/sites.json \
     && apt-get remove -y curl \
     && apt-get autoremove -y \
